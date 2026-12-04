@@ -9,6 +9,7 @@ package app
 // conversation ID and the other party's phone number.
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -40,7 +41,7 @@ func (a *App) SpamBlockConversation(conversationID, phone string, action SpamBlo
 		}},
 	}
 	if p := strings.TrimSpace(phone); p != "" {
-		req.GetDeleteData().Phone = p
+		req.GetDeleteData().Phone = &p
 	}
 	switch action {
 	case SpamBlock:
@@ -59,7 +60,7 @@ func (a *App) SpamBlockConversation(conversationID, phone string, action SpamBlo
 	if cli == nil || cli.GM == nil {
 		return errors.New("not connected to Google Messages")
 	}
-	resp, err := cli.GM.UpdateConversation(req)
+	resp, err := cli.GM.UpdateConversation(context.Background(), req)
 	if err != nil {
 		return fmt.Errorf("google messages %s: %w", action, err)
 	}
