@@ -281,3 +281,9 @@ func TestSalesPitchPhrasesMatchAndContractorsDoNot(t *testing.T) {
 		}
 	}
 }
+
+func TestOptOutEnd2EndMatches(t *testing.T) {
+	if got := matchRules(Rules{}, "+15550001111", "Give today before midnight! End2End"); len(got) == 0 {
+		t.Error("End2End opt-out not matched")
+	}
+}

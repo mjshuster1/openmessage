@@ -48,6 +48,7 @@ var BuiltinPhrases = []string{
 	"stop to quit",
 	"stop to opt out",
 	"stop2end",
+	"end2end",
 	"stop2quit",
 	"stop=end",
 	"actblue",
