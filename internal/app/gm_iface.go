@@ -3,6 +3,8 @@ package app
 import (
 	"go.mau.fi/mautrix-gmessages/pkg/libgm"
 	"go.mau.fi/mautrix-gmessages/pkg/libgm/gmproto"
+
+	"github.com/maxghenis/openmessage/internal/client"
 )
 
 // GMClient abstracts the libgm methods used by backfill so we can test with
@@ -16,7 +18,8 @@ type GMClient interface {
 	GetContactThumbnail(contactIDs ...string) (*gmproto.GetThumbnailResponse, error)
 }
 
-// realGMClient wraps *libgm.Client to implement GMClient.
+// realGMClient wraps *libgm.Client to implement GMClient. It fills the IDs the
+// phone leaves out of the top-level fields (see client.FillMessageIDs).
 type realGMClient struct {
 	gm *libgm.Client
 }
@@ -26,15 +29,25 @@ func newRealGMClient(gm *libgm.Client) GMClient {
 }
 
 func (r *realGMClient) ListConversationsWithCursor(count int, folder gmproto.ListConversationsRequest_Folder, cursor *gmproto.Cursor) (*gmproto.ListConversationsResponse, error) {
-	return r.gm.ListConversationsWithCursor(count, folder, cursor)
+	resp, err := r.gm.ListConversationsWithCursor(count, folder, cursor)
+	for _, conv := range resp.GetConversations() {
+		client.FillConversationIDs(conv)
+	}
+	return resp, err
 }
 
 func (r *realGMClient) FetchMessages(conversationID string, count int64, cursor *gmproto.Cursor) (*gmproto.ListMessagesResponse, error) {
-	return r.gm.FetchMessages(conversationID, count, cursor)
+	resp, err := r.gm.FetchMessages(conversationID, count, cursor)
+	for _, msg := range resp.GetMessages() {
+		client.FillMessageIDs(msg)
+	}
+	return resp, err
 }
 
 func (r *realGMClient) GetOrCreateConversation(req *gmproto.GetOrCreateConversationRequest) (*gmproto.GetOrCreateConversationResponse, error) {
-	return r.gm.GetOrCreateConversation(req)
+	resp, err := r.gm.GetOrCreateConversation(req)
+	client.FillConversationIDs(resp.GetConversation())
+	return resp, err
 }
 
 func (r *realGMClient) ListContacts() (*gmproto.ListContactsResponse, error) {

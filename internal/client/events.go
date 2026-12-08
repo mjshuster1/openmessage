@@ -148,6 +148,10 @@ func (h *EventHandler) handleClientReady(evt *events.ClientReady) {
 
 func (h *EventHandler) handleMessage(evt *libgm.WrappedMessage) {
 	msg := evt.Message
+	if !HasMessageIDs(msg) {
+		h.Logger.Warn().Msg("Skipped a message with no message or conversation ID")
+		return
+	}
 	body := ExtractMessageBody(msg)
 	senderName, senderNumber := ExtractSenderInfo(msg)
 
@@ -258,6 +262,10 @@ func (h *EventHandler) handleConversation(conv *gmproto.Conversation) {
 }
 
 func (h *EventHandler) storeConversation(conv *gmproto.Conversation) bool {
+	if strings.TrimSpace(conv.GetConversationID()) == "" {
+		h.Logger.Warn().Msg("Skipped a conversation with no ID")
+		return false
+	}
 	participantsJSON := "[]"
 	var avatarCandidates []db.ContactAvatarCandidate
 	if ps := conv.GetParticipants(); len(ps) > 0 {

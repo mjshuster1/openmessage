@@ -552,6 +552,11 @@ func repairStartupArtifacts(logger zerolog.Logger, store *db.Store) {
 	} else if removed > 0 {
 		logger.Info().Int("removed", removed).Msg("Removed empty stub messages")
 	}
+	if removed, err := store.RepairBlankIDRows(); err != nil {
+		logger.Warn().Err(err).Msg("Failed to remove rows stored without an ID")
+	} else if removed > 0 {
+		logger.Info().Int("removed", removed).Msg("Removed rows stored without an ID")
+	}
 	if !Sandboxed() {
 		if mediaRepair, err := (&importer.WhatsAppNative{}).RepairLegacyMediaPlaceholders(store); err != nil {
 			logger.Warn().Err(err).Msg("Failed to repair legacy WhatsApp media placeholders")
@@ -682,7 +687,9 @@ func (a *App) LoadAndConnect() error {
 				a.emitStatusChange(false)
 			}
 		}()
-		a.EventHandler.Handle(evt)
+		for _, e := range client.NormalizeEvent(evt) {
+			a.EventHandler.Handle(e)
+		}
 	})
 
 	if err := cli.GM.Connect(); err != nil {

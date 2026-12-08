@@ -887,6 +887,9 @@ func reconcileBatchReachedLocalBoundary(msgs []*gmproto.Message, localLatestTS i
 }
 
 func (a *App) storeConversation(conv *gmproto.Conversation) error {
+	if strings.TrimSpace(conv.GetConversationID()) == "" {
+		return errors.New("conversation has no ID")
+	}
 	participantsJSON := "[]"
 	var avatarCandidates []db.ContactAvatarCandidate
 	if ps := conv.GetParticipants(); len(ps) > 0 {
@@ -948,6 +951,10 @@ func (a *App) storeConversation(conv *gmproto.Conversation) error {
 }
 
 func (a *App) storeMessage(msg *gmproto.Message) {
+	if !client.HasMessageIDs(msg) {
+		a.Logger.Warn().Msg("Skipped a fetched message with no message or conversation ID")
+		return
+	}
 	body := client.ExtractMessageBody(msg)
 	senderName, senderNumber := client.ExtractSenderInfo(msg)
 

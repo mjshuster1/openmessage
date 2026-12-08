@@ -507,8 +507,10 @@ func (r *run) handleEvent(evt any) {
 		})
 	}
 
-	r.teeIngress(evt, eventAt)
-	r.generation.Handler.Handle(evt)
+	for _, e := range client.NormalizeEvent(evt) {
+		r.teeIngress(e, eventAt)
+		r.generation.Handler.Handle(e)
+	}
 	if failure, terminal := r.classifyEvent(evt); terminal {
 		if failure.Class == bridge.FailureCredentialsExpired ||
 			failure.Class == bridge.FailureUpgradeRequired {

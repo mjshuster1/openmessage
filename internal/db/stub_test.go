@@ -93,3 +93,23 @@ func TestRepairEmptyStubMessages(t *testing.T) {
 		}
 	}
 }
+
+func TestRepairBlankIDRows(t *testing.T) {
+	store := newTestStore(t)
+	for _, id := range []string{"", "1"} {
+		if err := store.UpsertConversation(&Conversation{ConversationID: id, LastMessageTS: 1}); err != nil {
+			t.Fatal(err)
+		}
+		if err := store.UpsertMessage(&Message{MessageID: id, ConversationID: id, Body: "hi", TimestampMS: 1}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, want := range []int{2, 0} {
+		if n, err := store.RepairBlankIDRows(); err != nil || n != want {
+			t.Fatalf("removed %d, err %v; want %d", n, err, want)
+		}
+	}
+	if msgs, err := store.GetMessagesByConversation("1", 10); err != nil || len(msgs) != 1 {
+		t.Fatalf("kept %d messages, err %v; want 1", len(msgs), err)
+	}
+}

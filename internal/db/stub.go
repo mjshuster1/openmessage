@@ -100,3 +100,29 @@ func (s *Store) RepairEmptyStubMessages() (int, error) {
 	n, _ := res.RowsAffected()
 	return int(n), nil
 }
+
+// RepairBlankIDRows deletes the message and conversation stored under an empty
+// ID. Both tables are keyed by ID, so each holds at most one such row: a mix of
+// every message that arrived without an ID (see client.FillMessageIDs), each
+// overwriting part of the last. Returns the number of rows removed.
+func (s *Store) RepairBlankIDRows() (int, error) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	msgs, err := s.deleteMessages(tx, `message_id = ''`)
+	if err != nil {
+		return 0, err
+	}
+	convs, err := tx.Exec(`DELETE FROM conversations WHERE conversation_id = ''`)
+	if err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	m, _ := msgs.RowsAffected()
+	c, _ := convs.RowsAffected()
+	return int(m + c), nil
+}
