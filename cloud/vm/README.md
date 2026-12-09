@@ -42,7 +42,7 @@ the whole test.
 | `openmessage.service` | `serve --web --mcp-sse --mcp-read-only` on 127.0.0.1:7007 (`--web` serves `/api/status` for the status log), sandboxed, restarts on failure. |
 | `om-status-log.sh`, `.service`, `.timer` | Every 5 minutes, one line of `/api/status` (connected, state, block reason) to `/var/lib/openmessage/test-status.jsonl`. |
 | `score.sh` | Hours covered, minutes disconnected, park samples, and each down sample. |
-| `capture-google-cookies.mjs` | Runs on your own computer (Node 22+, Chrome). Opens a throwaway Incognito Chrome, you sign in, and it writes the Google cookies pairing needs to a mode-600 JSON file. Prints names only. |
+| `capture-google-cookies.mjs` | Runs on your own computer (Node 22+, Chrome). Opens a throwaway Chrome (temporary profile), you sign in, and it writes the Google cookies pairing needs to a mode-600 JSON file. Prints names only. |
 
 ## Reconnect
 
@@ -112,7 +112,7 @@ Debian install command and run it in the VM
 (`gcloud compute ssh --zone us-east1-b om-test`). Leave the VPC service alone
 for now.
 
-### 4. Cookies (your computer, throwaway Incognito Chrome)
+### 4. Cookies (your computer, throwaway Chrome profile)
 
 The VM needs a Google login that nothing else uses. Two things that don't
 work, both found on 2026-11-03:
@@ -131,10 +131,11 @@ What works: [`capture-google-cookies.mjs`](capture-google-cookies.mjs).
 node cloud/vm/capture-google-cookies.mjs google-cookies.json
 ```
 
-1. A separate Chrome window opens, in Incognito with a temporary profile.
-   Sign in with the Google account linked to the phone's Google Messages, and
+1. A separate Chrome window opens with a temporary profile and nothing
+   attached (Google refuses sign-in in a Chrome under remote control). Sign in with the Google account linked to the phone's Google Messages, and
    let it continue to `messages.google.com/web`.
-2. Press Enter in the terminal. The script writes the cookies Chrome would send
+2. Press Enter in the terminal. The script quits that Chrome, reopens the
+   same profile for a few seconds with DevTools on loopback, writes the cookies Chrome would send
    to Messages Web (it checks that `SID`, `SAPISID`, `__Secure-1PSID` and
    `__Secure-1PSIDTS` are there), closes Chrome **without signing out** and
    deletes the temporary profile.
@@ -147,7 +148,7 @@ node cloud/vm/capture-google-cookies.mjs google-cookies.json
 If Chrome's Application panel lists anything under "Device bound sessions" for
 that window, the cookies are bound to the computer and won't survive on the
 VM; stop and rethink (phase 2, headless Chromium on the VM). On 2026-11-03
-the Incognito window listed none.
+the (then Incognito) window listed none.
 
 ### 5. Cutover (at the phone)
 

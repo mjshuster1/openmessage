@@ -16,14 +16,18 @@
 //   a park 4 minutes after start). A fresh Incognito login that is closed
 //   right after capture is used by nothing else.
 //
-// How: Chrome starts with a temporary profile, in Incognito, with the
-// DevTools protocol on a random loopback port. You sign in and open Messages
-// Web, then press Enter. The script asks Chrome for exactly the cookies it
-// would send to https://messages.google.com/web/, writes them as a
-// {"name": "value"} object (mode 600), closes Chrome without signing out and
-// deletes the temporary profile. It prints cookie names, never values. While
-// that Chrome is open, any local process could read its cookies through the
-// port; keep the window short.
+// How (two steps, as cloud/reconnect-app does): Chrome first opens with a
+// temporary profile and nothing attached, because Google refuses sign-in ("This
+// browser or app may not be secure") in a Chrome started with the DevTools
+// protocol on (seen 2026-11-06 with a client, 2026-12-09 on om-test). You sign
+// in and open Messages Web, then press Enter. The script quits that Chrome,
+// reopens the same profile with the DevTools protocol on a random loopback
+// port, asks it for exactly the cookies it would send to
+// https://messages.google.com/web/, writes them as a {"name": "value"} object
+// (mode 600), closes Chrome without signing out and deletes the temporary
+// profile. It prints cookie names, never values. While the second Chrome is
+// open, any local process could read its cookies through the port; it stays
+// open only seconds. (Not Incognito: its cookies would vanish on the quit.)
 //
 // Feed the file to `openmessage pair --google-file <file>` on the VM, then
 // delete it: it is a full Google login.
@@ -88,42 +92,48 @@ async function waitForPort(profile, chrome) {
 }
 
 const profile = mkdtempSync(join(tmpdir(), "om-cookie-chrome-"));
+const base = [`--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check", "--new-window"];
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let chrome;
 let port;
 try {
-  chrome = spawn(findChrome(), [
-    `--user-data-dir=${profile}`,
-    "--remote-debugging-port=0",
-    "--remote-debugging-address=127.0.0.1",
-    "--incognito",
-    "--no-first-run",
-    "--no-default-browser-check",
-    START,
-  ], { stdio: "ignore" });
-  port = await waitForPort(profile, chrome);
-
+  // Step 1: sign in, in an ordinary Chrome with nothing attached.
+  const signIn = spawn(findChrome(), [...base, START], { stdio: "ignore" });
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   await rl.question(
-    "\nA separate Incognito Chrome window is open.\n" +
+    "\nA separate Chrome window is open (a temporary profile, not your own).\n" +
     "  1. Sign in with the Google account linked to the phone's Google Messages.\n" +
+    "     Decline any offer to sign in to Chrome or turn on sync.\n" +
     "  2. Let it continue to messages.google.com/web and wait until it loads.\n" +
+    "     Ignore any QR code or emoji it shows there.\n" +
     "Then press Enter here. ");
   rl.close();
-
-  const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
-  const page = targets.find((t) => t.type === "page" && t.url.startsWith("https://messages.google.com/"));
-  if (!page) {
-    const hosts = targets.filter((t) => t.type === "page").map((t) => new URL(t.url).host);
-    throw new Error(`no messages.google.com tab is open (tabs: ${hosts.join(", ") || "none"})`);
+  if (signIn.exitCode === null) {
+    signIn.kill("SIGTERM"); // a normal quit: Chrome saves the cookies first
+    for (let i = 0; i < 50 && signIn.exitCode === null; i++) await sleep(200);
+    if (signIn.exitCode === null) throw new Error("the sign-in Chrome didn't quit; close it and run this again");
   }
-  const { cookies } = await cdp(page.webSocketDebuggerUrl, "Network.getCookies", { urls: [TARGET] });
-  const map = Object.fromEntries(cookies.map((c) => [c.name, c.value]));
-  const missing = REQUIRED.filter((name) => !(name in map));
-  if (missing.length) throw new Error(`not signed in: missing ${missing.join(", ")}; nothing written`);
+
+  // Step 2: the same profile, briefly, with the port on, to read the login.
+  chrome = spawn(findChrome(), [...base,
+    "--remote-debugging-port=0", "--remote-debugging-address=127.0.0.1", TARGET], { stdio: "ignore" });
+  port = await waitForPort(profile, chrome);
+  let map;
+  let count = 0;
+  for (let i = 0; i < 30 && !map; i++) {
+    await sleep(2000);
+    const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json().catch(() => []);
+    const page = targets.find((t) => t.type === "page" && t.url.startsWith("https://messages.google.com/"));
+    if (!page) continue;
+    const { cookies } = await cdp(page.webSocketDebuggerUrl, "Network.getCookies", { urls: [TARGET] });
+    const got = Object.fromEntries(cookies.map((c) => [c.name, c.value]));
+    if (REQUIRED.every((name) => name in got)) { map = got; count = cookies.length; }
+  }
+  if (!map) throw new Error(`not signed in: missing some of ${REQUIRED.join(", ")}; nothing written`);
 
   writeFileSync(OUT, JSON.stringify(map), { mode: 0o600 });
   chmodSync(OUT, 0o600);
-  console.log(`\nWrote ${cookies.length} cookies to ${OUT} (mode 600): ${Object.keys(map).sort().join(", ")}`);
+  console.log(`\nWrote ${count} cookies to ${OUT} (mode 600): ${Object.keys(map).sort().join(", ")}`);
   console.log("Closing Chrome without signing out. Don't sign this login out anywhere: the VM will hold it.");
 } catch (err) {
   console.error(`\nError: ${err.message}`);

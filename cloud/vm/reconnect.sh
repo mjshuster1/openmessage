@@ -10,7 +10,7 @@
 # project), with the phone in hand. It:
 #   1. shows the VM's current Google state (and asks before re-pairing a
 #      connected one);
-#   2. opens a throwaway Incognito Chrome (capture-google-cookies.mjs): sign in
+#   2. opens a throwaway Chrome (capture-google-cookies.mjs): sign in
 #      with the Google account linked to the phone's Google Messages, let it
 #      reach messages.google.com/web, press Enter;
 #   3. copies the cookies to the VM and deletes the local copy;

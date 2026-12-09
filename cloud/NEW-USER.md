@@ -219,8 +219,9 @@ in hand:
 cloud/vm/reconnect.sh
 ```
 
-It opens a throwaway Incognito Chrome. The user signs in there with the
-Google account linked to their Google Messages and presses Enter. The script
+It opens a throwaway Chrome (temporary profile). The user signs in there with the
+Google account linked to their Google Messages and presses Enter; Chrome
+reopens for a few seconds to hand over the login. The script
 moves the login to the VM (deleting the local copy), pairs, and shows the
 emoji large: the user taps the same one on the phone within 5 minutes. Then
 it starts OpenMessage and watches the connection for 10 minutes. The same
@@ -293,8 +294,12 @@ Give the user [`USER-GUIDE.md`](USER-GUIDE.md).
   "Provisional headers are shown" hides the Cookie header. Use
   `capture-google-cookies.mjs`.
 - **A borrowed login dies.** Cookies from a Chrome profile that stays in use
-  got a 401 and a park four minutes after start. The throwaway Incognito
+  got a 401 and a park four minutes after start. The throwaway-profile
   login held.
+- **Google refuses sign-in in a Chrome under remote control** ("This browser
+  or app may not be secure"). Sign in with nothing attached, then reopen the
+  profile with DevTools to read the login, as `capture-google-cookies.mjs`
+  and the Reconnect app do (2026-11-06, 2026-12-09).
 - **Buffered output hides the emoji** when `pair` runs behind a pipe. Keep it
   line-buffered. A prompt from a cancelled attempt won't complete.
 - **This repo's `wrangler.toml` holds the original owner's ids.** Use
