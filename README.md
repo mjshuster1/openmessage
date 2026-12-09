@@ -9,7 +9,8 @@ Built on [mautrix/gmessages](https://github.com/mautrix/gmessages) (libgm) for t
 `mjshuster1/openmessage` is a personal fork of
 [MaxGhenis/openmessage](https://github.com/MaxGhenis/openmessage), based on
 upstream commit `a455f63`. Sync by hand before each phase (GitHub "Sync fork",
-or `git fetch upstream && git rebase upstream/main`).
+or `git fetch upstream && git rebase upstream/main`). A weekly routine flags upstream changes worth taking; see
+[`cloud/UPSTREAM-WATCH.md`](cloud/UPSTREAM-WATCH.md).
 
 It adds a spam rules watcher, kept in new files so upstream merges stay small:
 
