@@ -1,5 +1,6 @@
 import { ALLOWED_TOOLS, isMethodAllowed } from "./allowlist";
 import type { Env } from "./env";
+import { originHeaders } from "./origin";
 import { parseEvent, rebuildEvent, sseTransform } from "./sse";
 
 export const MAX_BODY_BYTES = 1024 * 1024; // 1 MiB
@@ -159,8 +160,8 @@ function rewriteSseEvent(raw: string, ids: Set<string>): string {
   return changed ? rebuildEvent(parsed, JSON.stringify(value)) : raw;
 }
 
-function upstreamHeaders(request: Request): Headers {
-  const headers = new Headers();
+function upstreamHeaders(request: Request, env: Env): Headers {
+  const headers = originHeaders(env);
   for (const name of FORWARD_REQUEST_HEADERS) {
     const v = request.headers.get(name);
     if (v !== null) headers.set(name, v);
@@ -239,7 +240,7 @@ export async function handleMcp(
   const origin = env.ORIGIN;
   const send: FetchLike | undefined = fetchImpl ?? (origin ? (input, init) => origin.fetch(input, init) : undefined);
   if (!send) return badGateway();
-  const headers = upstreamHeaders(request);
+  const headers = upstreamHeaders(request, env);
   if (body !== undefined && !headers.has("content-type")) headers.set("Content-Type", "application/json");
 
   let up: Response;

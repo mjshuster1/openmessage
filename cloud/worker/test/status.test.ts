@@ -17,13 +17,15 @@ const STATUS = {
 
 function origin(respond: () => Response | Promise<Response>) {
   const calls: string[] = [];
+  const auths: (string | null)[] = [];
   const ORIGIN = {
-    fetch: vi.fn(async (url: string) => {
+    fetch: vi.fn(async (url: string, init?: RequestInit) => {
       calls.push(url);
+      auths.push(new Headers(init?.headers).get("authorization"));
       return respond();
     }),
   } as unknown as Fetcher;
-  return { calls, ORIGIN };
+  return { calls, auths, ORIGIN };
 }
 
 const req = (q: string, method = "GET") => new Request(`${PUBLIC_URL}/status${q}`, { method });
@@ -62,6 +64,13 @@ describe("status page", () => {
     expect(html).toContain("12 min ago");
     for (const leak of ["Bob", "secret", "5085551234", "12345"]) expect(html).not.toContain(leak);
     expect(o.calls).toEqual(["http://127.0.0.1:7007/api/status"]);
+  });
+
+  it("sends the VM's control token when it has one", async () => {
+    const o = origin(() => jsonReply(STATUS));
+    await handleStatus(req(`?key=${KEY}`), makeEnv({ ORIGIN: o.ORIGIN, STATUS_KEY: KEY, CONTROL_TOKEN: "ab12cd" }), NOW);
+    await handleStatus(req(`?key=${KEY}`), makeEnv({ ORIGIN: o.ORIGIN, STATUS_KEY: KEY }), NOW);
+    expect(o.auths).toEqual(["Bearer ab12cd", null]);
   });
 
   it("answers JSON with only the summary fields", async () => {

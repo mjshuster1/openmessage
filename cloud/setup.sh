@@ -10,7 +10,8 @@
 #   git -C openmessage pull -q 2>/dev/null || git clone -q --depth 1 https://github.com/mjshuster1/openmessage; openmessage/cloud/setup.sh --helper-email you@example.com
 #
 # The same line ending in --update refreshes the connector on an existing setup
-# (same address, sign-in and links); ending in --remove deletes the whole setup
+# (same address, sign-in and links) and shows and emails the links (add
+# --new-status-link when nobody has the status link any more); ending in --remove deletes the whole setup
 # after asking. Both find the setup from the accounts, so they still work after
 # Cloud Shell has cleared its files. Running plain setup when one already exists
 # says so, rather than building a second server.
@@ -23,10 +24,12 @@ set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 HELPER_EMAIL=
 MODE=setup
+NEW_STATUS=no
 while [ $# -gt 0 ]; do
   case "$1" in
     --helper-email) HELPER_EMAIL=$2; shift 2 ;;
     --update) MODE=update; shift ;;
+    --new-status-link) NEW_STATUS=yes; shift ;;
     --remove) MODE=remove; shift ;;
     -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
@@ -167,11 +170,25 @@ echo "  ✓ Signed in as $(jq -r '.email // "your account"' <<<"$who"), Workers 
 if [ "$MODE" = update ]; then
   echo
   echo "Refreshing your connector (its address, sign-in and links stay the same)."
+  SFILE=$HOME/.config/openmessage/status-$USER_NAME.url
   (cd "$HERE/worker" && ./setup-connector.sh --update --account-confirmed --user "$USER_NAME" --email "$EMAIL" \
-     --tunnel "$FOUND_VM" --worker "$FOUND_VM" --reconnect --project "$PROJECT" \
+     --tunnel "$FOUND_VM" --worker "$FOUND_VM" --reconnect --project "$PROJECT" --vm "$FOUND_VM" --zone "$FOUND_ZONE" $( [ "$NEW_STATUS" = yes ] && echo --new-status-link ) \
      --public-url "https://$FOUND_VM.$sub.workers.dev") >/dev/null || stop "✗ The refresh didn't finish."
   W logout >/dev/null 2>&1 || true
-  echo "  ✓ Done. Nothing else changed. You can close this tab."
+  SL=$(head -1 "$SFILE" 2>/dev/null || true)
+  RL=$(head -1 "$HOME/.config/openmessage/reconnect-$USER_NAME.url" 2>/dev/null || true)
+  if [ "$NEW_STATUS" = yes ] && [ -n "$SL" ]; then
+    # A new status link: point the silent-server check at it, or it would
+    # report the server down.
+    "$HERE/vm/set-email-alerts.sh" --project "$PROJECT" --email "${HELPER_EMAIL:-$EMAIL}" --email "$EMAIL" \
+      --status-url "$SL" --label "${LABEL:-$USER_NAME}" >/dev/null || echo "  ⚠ The silent-server check didn't update; tell whoever set this up."
+  fi
+  msg="Reconnect page: ${RL:-(not set up)} | Spam rules: ${RL:+$RL/spam} | Status link for your helper: ${SL:-(not on this computer; your helper can send the line again with --new-status-link)}"
+  gcloud compute ssh --quiet "$FOUND_VM" --zone "$FOUND_ZONE" --project "$PROJECT" -- \
+    "sudo om-notify $(printf '%q' "${LABEL:-Texts}: your links for texts in Claude") $(printf '%q' "$msg") NOTICE" >/dev/null 2>&1 || true
+  echo "  ✓ Done. Your links (they're also on their way by email):"
+  tr '|' '\n' <<<"$msg" | sed 's/^ */    /'
+  echo "  Send your helper the status link. You can close this tab."
   exit 0
 fi
 if [ "$MODE" = remove ]; then

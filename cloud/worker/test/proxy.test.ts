@@ -167,6 +167,12 @@ describe("key tricks that a case-folding JSON decoder would honor", () => {
 });
 
 describe("headers", () => {
+  it("sends the VM's control token in place of the caller's", async () => {
+    const up = mockUpstream(ok);
+    await handleMcp(post(rpc("ping"), { Authorization: "Bearer claude-token" }), makeEnv({ CONTROL_TOKEN: "ab12cd" }), up.fetchImpl);
+    expect(up.calls[0]!.headers.get("authorization")).toBe("Bearer ab12cd");
+  });
+
   it("drops everything but the allowlist", async () => {
     const up = mockUpstream(ok);
     const req = post(rpc("ping"), {

@@ -124,7 +124,8 @@ check_local() {
 # ---------------------------------------------------------------- VM
 # Runs on the VM as the SSH user. Prints KEY=VALUE lines only.
 REMOTE='
-st=$(curl -s -m 5 127.0.0.1:7007/api/status 2>/dev/null)
+# om-api carries the control token (VMs from vm12 on); older VMs answer without it.
+st=$({ if command -v om-api >/dev/null; then sudo om-api /api/status -s -m 5; else curl -s -m 5 127.0.0.1:7007/api/status; fi; } 2>/dev/null)
 echo "release=$(cat /var/lib/openmessage-release 2>/dev/null)"
 echo "om_active=$(systemctl is-active openmessage 2>/dev/null)"
 echo "cf_active=$(systemctl is-active cloudflared 2>/dev/null)"

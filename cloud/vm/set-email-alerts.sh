@@ -124,7 +124,17 @@ if [ -n "$STATUS_URL" ]; then
   path="/${STATUS_URL#https://*/}&format=json"
   CHECK_ID=$(call GET uptimeCheckConfigs 2>/dev/null | jq -r '[.uptimeCheckConfigs[]? | select(.displayName == "OpenMessage server")][0].name // empty' 2>/dev/null | sed 's|.*/||' || true)
   if [ -n "$CHECK_ID" ]; then
-    echo "   uptime check exists"
+    have=$(call GET "uptimeCheckConfigs/$CHECK_ID" 2>/dev/null | jq -r '.httpCheck.path // empty' 2>/dev/null || true)
+    if [ -z "$have" ] || [ "$have" = "$path" ]; then
+      echo "   uptime check exists"
+    elif [ "$CHECK" = yes ]; then
+      echo "   uptime check points at an old status link"; todo=$((todo + 1))
+    else
+      # A new status link (setup.sh --update made one): follow it.
+      out=$(call PATCH "uptimeCheckConfigs/$CHECK_ID?updateMask=httpCheck.path" "$(jq -n --arg path "$path" '{httpCheck: {path: $path}}')")
+      [ "$(jq -r '.httpCheck.path // empty' <<<"$out")" = "$path" ] || { echo "   couldn't update the uptime check:" >&2; jq -r '.error.message // .' <<<"$out" >&2; exit 1; }
+      echo "   uptime check now uses the new status link"
+    fi
   elif [ "$CHECK" = yes ]; then
     echo "   missing: uptime check"; todo=$((todo + 1))
   else

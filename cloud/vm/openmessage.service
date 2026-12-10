@@ -9,6 +9,8 @@ Group=openmessage
 Environment=OPENMESSAGES_DATA_DIR=/var/lib/openmessage
 Environment=OPENMESSAGES_HOST=127.0.0.1
 Environment=OPENMESSAGES_PORT=7007
+# Stricter access on or off (om-control-auth); absent means accept-and-log.
+EnvironmentFile=-/etc/openmessage/control-auth.env
 ExecStart=/usr/local/bin/openmessage serve --web --mcp-sse --mcp-read-only
 Restart=on-failure
 RestartSec=30

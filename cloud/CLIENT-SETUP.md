@@ -59,7 +59,11 @@ back a version. For anything else, they share their screen with you.
 **Updates.** The server updates itself, a few days after you publish a release,
 so your own server gets it first. The connector doesn't. To refresh it, send
 them the same paste line with `--update` on the end. It keeps its address,
-sign-in and links, and asks them to approve Cloudflare once.
+sign-in and links, asks them to approve Cloudflare once, copies the server's
+control token into the connector, and shows and emails their links, the status
+link included. If nobody has the status link any more, add
+`--new-status-link` after `--update`: it makes a new one and moves the
+silent-server check to it.
 
 **Removal.** The same line with `--remove` deletes everything, after they type
 their name. Both find the setup from their accounts, so they work even after

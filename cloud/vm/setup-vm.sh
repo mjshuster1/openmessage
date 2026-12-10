@@ -22,6 +22,13 @@ fi
 
 id openmessage >/dev/null 2>&1 || useradd --system --home-dir /var/lib/openmessage --shell /usr/sbin/nologin openmessage
 install -d -m 700 -o openmessage -g openmessage /var/lib/openmessage
+# Control token before the first start, so setup-connector.sh can copy it into
+# the Worker right away. OpenMessage keeps a valid one (it mints its own only
+# when the file is missing or broken).
+if [ ! -s /var/lib/openmessage/control.token ]; then
+  (umask 077; od -An -N32 -tx1 /dev/urandom | tr -d ' \n' > /var/lib/openmessage/control.token; echo >> /var/lib/openmessage/control.token)
+  chown openmessage:openmessage /var/lib/openmessage/control.token
+fi
 
 install -m 755 openmessage /usr/local/bin/openmessage
 install -m 755 om-status-log.sh /usr/local/bin/om-status-log.sh
@@ -31,6 +38,8 @@ install -m 755 om-weekly.sh /usr/local/bin/om-weekly.sh
 install -m 755 om-update.sh /usr/local/sbin/om-update
 install -m 755 startup.sh /usr/local/sbin/om-install-release
 install -m 755 om-pair-helper.py /usr/local/sbin/om-pair-helper
+install -m 755 om-api.sh /usr/local/bin/om-api
+install -m 755 om-control-auth.sh /usr/local/sbin/om-control-auth
 # Alert config (set-alerts.sh writes alert.env): root writes, openmessage reads.
 install -d -m 750 -o root -g openmessage /etc/openmessage
 install -m 644 openmessage.service om-status-log.service om-status-log.timer \

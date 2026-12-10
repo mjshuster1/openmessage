@@ -167,7 +167,7 @@ fi
 
 if ! done_step connector; then
   header "4/7 claude.ai connector"
-  (cd "$HERE/worker" && ./setup-connector.sh --user "$USER_NAME" --email "$EMAIL" --tunnel "$TUNNEL" --worker "$WORKER" --port "$PORT" --auth "$AUTH" --project "$PROJECT" \
+  (cd "$HERE/worker" && ./setup-connector.sh --user "$USER_NAME" --email "$EMAIL" --tunnel "$TUNNEL" --worker "$WORKER" --port "$PORT" --auth "$AUTH" --project "$PROJECT" --vm "$NAME" --zone "$ZONE" \
      $( [ "$CLIENT_OWNED" = yes ] && echo --reconnect ) $( [ "$FROM_BROWSER" = yes ] && echo --account-confirmed ))
   mark connector
 fi
@@ -191,7 +191,7 @@ EOF
     connected=no
     for _ in $(seq 1 120); do
       sleep 15
-      if [ "$(vm_status "curl -s -m 5 127.0.0.1:7007/api/status | jq -r .google.connected" | tail -1)" = true ]; then connected=yes; break; fi
+      if [ "$(vm_status "{ if command -v om-api >/dev/null; then sudo om-api /api/status -s -m 5; else curl -s -m 5 127.0.0.1:7007/api/status; fi; } | jq -r .google.connected" | tail -1)" = true ]; then connected=yes; break; fi
     done
     [ "$connected" = yes ] || { echo "It hasn't connected after 30 minutes. Paste the same line again to carry on waiting (the page allows 3 tries a day)." >&2; exit 1; }
     echo "Connected."

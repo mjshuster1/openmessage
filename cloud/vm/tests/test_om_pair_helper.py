@@ -21,11 +21,13 @@ GOOD = {"SID": "a", "SAPISID": "b", "__Secure-1PSID": "c", "__Secure-1PSIDTS": "
 
 class FakeStatus(BaseHTTPRequestHandler):
     connected = False
+    last_auth = None
 
     def log_message(self, *a):
         pass
 
     def do_GET(self):
+        FakeStatus.last_auth = self.headers.get("Authorization")
         body = json.dumps({"google": {"connected": FakeStatus.connected}}).encode()
         self.send_response(200)
         self.send_header("Content-Length", str(len(body)))
@@ -145,6 +147,22 @@ class PairHelperTest(unittest.TestCase):
         FakeStatus.connected = True
         self.assertEqual(req(srv, "POST", {"cookies": GOOD, "force": True})[0], 202)
         self.assertEqual(wait_state(srv, {"connected", "failed"})["state"], "connected")
+
+
+class StatusTokenTest(unittest.TestCase):
+    def test_status_read_sends_the_token_when_it_can(self):
+        tok = os.path.join(TMP, "status.token")
+        with open(tok, "w") as f:
+            f.write("ab12\n")
+        mod, srv, _ = load_helper(OM_CONTROL_TOKEN_FILE=tok)
+        try:
+            mod.google_connected()
+            self.assertEqual(FakeStatus.last_auth, "Bearer ab12")
+            mod.CONTROL_TOKEN = os.path.join(TMP, "missing.token")
+            mod.google_connected()
+            self.assertIsNone(FakeStatus.last_auth)
+        finally:
+            srv.shutdown()
 
 
 class FakeBlock(BaseHTTPRequestHandler):

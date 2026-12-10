@@ -14,7 +14,7 @@ STATE=/var/lib/openmessage/weekly-total
 # Connected share of the last 7 days of 5-minute samples.
 pct=$(tail -n 2016 "$LOG" 2>/dev/null | jq -rs 'if length == 0 then "?" else (map(select(.up == true and .connected == true)) | length) * 100 / length | floor | tostring end')
 now_ok=no
-[ "$(curl -s -m 5 127.0.0.1:7007/api/status 2>/dev/null | jq -r '.google.connected' 2>/dev/null)" = true ] && now_ok=yes
+[ "$(/usr/local/bin/om-api /api/status -s -m 5 2>/dev/null | jq -r '.google.connected' 2>/dev/null)" = true ] && now_ok=yes
 
 total=$(sudo -u openmessage OPENMESSAGES_DATA_DIR=/var/lib/openmessage timeout 30 /usr/local/bin/openmessage status --json 2>/dev/null | jq -r '.total_messages // empty' || true)
 count=

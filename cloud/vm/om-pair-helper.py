@@ -158,9 +158,20 @@ class State:
 STATE = State()
 
 
+def control_headers():
+    """The control token as a Bearer header, or none while it can't be read."""
+    try:
+        with open(CONTROL_TOKEN) as f:
+            token = f.read().strip()
+    except OSError:
+        return {}
+    return {"Authorization": f"Bearer {token}"} if token else {}
+
+
 def google_connected():
     try:
-        with urllib.request.urlopen(STATUS_URL, timeout=5) as r:
+        req = urllib.request.Request(STATUS_URL, headers=control_headers())
+        with urllib.request.urlopen(req, timeout=5) as r:
             return json.load(r).get("google", {}).get("connected") is True
     except Exception:
         return False

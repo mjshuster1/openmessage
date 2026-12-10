@@ -28,6 +28,7 @@ case "$*" in
   *"config get-value account"*) echo Mike@Example.com ;;
   *"billing accounts list"*) for ((i = 0; i < BILLING_ACCOUNTS; i++)); do echo "billingAccounts/$i"; done ;;
   *"compute ssh"*"api/status"*) echo "$VM_CONNECTED" ;;
+  *"compute ssh"*"control.token"*) [ "${TOKEN_FAILS:-no}" = yes ] || printf '%064d\n' 0 ;;
   *"compute ssh"*) [ "${SSH_FAILS:-no}" = no ] || exit 1 ;;
   *"resource-policies describe"*) exit 1 ;;
   *"project-info describe"*) echo '{"commonInstanceMetadata":{"items":[]}}' ;;
@@ -147,6 +148,22 @@ hasnt "keeps the allowed email" "secret put ALLOWED_EMAIL" "$calls"
 hasnt "keeps the Google client" "secret put GOOGLE_CLIENT" "$calls"
 hasnt "no new server" "deploy --client-owned" "$calls"
 has "signs Cloudflare out after" "wrangler logout" "$calls"
+has "copies the VM's control token into the Worker" "secret put CONTROL_TOKEN" "$calls"
+has "shows the links" "Status link for your helper" "$out"
+has "emails the links" "om-notify" "$calls"
+hasnt "no uptime change without a new link" "uptimeCheckConfigs" "$calls"
+done_sandbox
+
+echo "setup.sh --update --new-status-link"
+sandbox; stub_deploy; cp "$SRC/worker/setup-connector.sh" "$SRC/worker/wrangler.example.toml" "$C/worker/"; cp "$SRC/vm/set-email-alerts.sh" "$C/vm/"
+out=$(EXISTING_PROJECT=openmessage-mike-ab12 TOKEN_FAILS=yes "$C/setup.sh" --update --new-status-link </dev/null 2>&1); rc=$?
+calls=$(cat "$LOG")
+[ $rc = 0 ] && ok "finishes" || no "finishes (rc $rc)" "$out"
+has "makes a new status key" "secret put STATUS_KEY" "$calls"
+has "shows the new link" "workers.dev/status?key=" "$out"
+has "re-runs the alert setup for the new link" "monitoring.googleapis.com" "$calls"
+hasnt "puts no token it couldn't read" "secret put CONTROL_TOKEN" "$calls"
+has "says the token wasn't copied" "copying the server's key" "$out"
 done_sandbox
 
 echo "setup.sh --update with nothing to update"

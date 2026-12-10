@@ -1,4 +1,5 @@
 import type { Env } from "./env";
+import { originHeaders } from "./origin";
 
 /**
  * GET /status?key=<STATUS_KEY>: a status-only page for the operator, so they
@@ -106,7 +107,7 @@ export async function handleStatus(request: Request, env: Env, now = Date.now())
   }
   let summary: StatusSummary;
   try {
-    const up = await env.ORIGIN.fetch(ORIGIN_STATUS_URL, { method: "GET", headers: { Accept: "application/json" } });
+    const up = await env.ORIGIN.fetch(ORIGIN_STATUS_URL, { method: "GET", headers: originHeaders(env, { Accept: "application/json" }) });
     summary = up.ok ? summarize(await up.json(), now) : { ...summarize(null, now), reachable: false };
   } catch {
     summary = { ...summarize(null, now), reachable: false };

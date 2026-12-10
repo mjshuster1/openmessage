@@ -8,6 +8,7 @@
 #                                   [--tunnel om-vm] [--worker openmessage-connector] [--port 7007]
 #                                   [--reconnect [--pair-port 7011]]
 #                                   [--project <id>] [--account-confirmed] [--update --public-url <url>]
+#                                   [--vm <name> --zone <zone>] [--new-status-link]
 #
 # Before: `npx wrangler login` as the user (check `npx wrangler whoami`), the
 # tunnel created and Healthy (create-vm.sh installs it), `npm ci` in this
@@ -34,6 +35,10 @@
 # --project: the Google Cloud project, for direct links to the sign-in step.
 # --account-confirmed: don't ask whether this is the right Cloudflare account
 # (setup.sh runs in the client's own browser, so it is).
+# --vm/--zone: the VM, so its control token is copied into the CONTROL_TOKEN
+# secret on every run (over gcloud compute ssh, straight into the secret, never
+# shown or written to disk). The Worker sends it on each call, so the connector
+# keeps working once the VM refuses calls without it (om-control-auth enforce).
 # --update: redeploy an existing connector with this code, keeping its address,
 # sign-in, status link and everything else. --public-url is its address, needed
 # when wrangler.<user>.toml is gone; without it a fresh address would be sought.
@@ -55,6 +60,9 @@ PROJECT=
 ACCOUNT_CONFIRMED=no
 UPDATE=no
 GIVEN_URL=
+VM_NAME=
+VM_ZONE=
+NEW_STATUS=no
 while [ $# -gt 0 ]; do
   case "$1" in
     --user) USER_NAME=$2; shift 2 ;;
@@ -70,6 +78,9 @@ while [ $# -gt 0 ]; do
     --account-confirmed) ACCOUNT_CONFIRMED=yes; shift ;;
     --update) UPDATE=yes; shift ;;
     --public-url) GIVEN_URL=$2; shift 2 ;;
+    --vm) VM_NAME=$2; shift 2 ;;
+    --new-status-link) NEW_STATUS=yes; shift ;;
+    --zone) VM_ZONE=$2; shift 2 ;;
     -h|--help) sed -n '2,44p' "$0"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
@@ -248,14 +259,27 @@ fi
 # Status-only page (connected? newest text when?) for the operator, who keeps
 # the link after handing the accounts back. Status only, so it may live on disk.
 STATUS_FILE=$HOME/.config/openmessage/status-$USER_NAME.url
-# An update never replaces the key: the helper's link and the uptime check use it.
-if ! grep -q STATUS_KEY <<<"$existing" || { [ "$UPDATE" = no ] && [ ! -s "$STATUS_FILE" ]; }; then
+# An update never replaces the key (the helper's link and the uptime check use
+# it) unless --new-status-link asks: setup.sh --update --new-status-link, when
+# nobody has the link any more, then re-points the uptime check.
+if ! grep -q STATUS_KEY <<<"$existing" || { [ "$UPDATE" = no ] && [ ! -s "$STATUS_FILE" ]; } || [ "$NEW_STATUS" = yes ]; then
   SKEY=$(openssl rand -hex 24)
   printf '%s' "$SKEY" | W secret put STATUS_KEY -c "$CFG" >/dev/null 2>&1
   mkdir -p "$(dirname "$STATUS_FILE")"
   (umask 077; printf '%s/status?key=%s\n' "$PUBLIC_URL" "$SKEY" > "$STATUS_FILE")
   unset SKEY
   echo "   status link saved in $STATUS_FILE"
+fi
+if [ -n "$VM_NAME" ]; then
+  tok=$(gcloud compute ssh --quiet "$VM_NAME" --zone "$VM_ZONE" ${PROJECT:+--project "$PROJECT"} \
+          --command 'sudo cat /var/lib/openmessage/control.token' 2>/dev/null | tr -d '[:space:]' || true)
+  if [[ "$tok" =~ ^[0-9a-f]{64}$ ]]; then
+    printf '%s' "$tok" | W secret put CONTROL_TOKEN -c "$CFG" >/dev/null 2>&1 && echo "   CONTROL_TOKEN set"
+  else
+    # Plain words: in setup.sh --update the client sees this line.
+    echo "   ⚠ One step didn't finish: copying the server's key. Everything still works; tell whoever set this up." >&2
+  fi
+  unset tok
 fi
 if [ "$RECONNECT" = yes ] && ! grep -q RECONNECT_SECRET <<<"$existing"; then
   openssl rand -hex 32 | tr -d '\n' | W secret put RECONNECT_SECRET -c "$CFG" >/dev/null 2>&1

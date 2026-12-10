@@ -22,7 +22,7 @@ md() {
     "http://metadata.google.internal/computeMetadata/v1/instance/attributes/$1" 2>/dev/null || true
 }
 # Exactly "true" from a live server; no answer or no JSON is "not connected".
-connected() { [ "$(curl -s -m 5 127.0.0.1:7007/api/status 2>/dev/null | jq -r '.google.connected' 2>/dev/null)" = true ]; }
+connected() { [ "$("${OM_API:-/usr/local/bin/om-api}" /api/status -s -m 5 2>/dev/null | jq -r '.google.connected' 2>/dev/null)" = true ]; }
 
 REPO=$(md om-repo)
 [ "$(md om-release)" = latest ] || { log "om-release isn't 'latest'; nothing to do"; exit 0; }

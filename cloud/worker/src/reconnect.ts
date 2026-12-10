@@ -1,6 +1,7 @@
 import { ACCESS_JWT_HEADER, accessConfig, verifyAccessJwt } from "./access";
 import { isAllowedEmail, normalizeEmail } from "./auth";
 import type { Env } from "./env";
+import { originHeaders } from "./origin";
 import { handleSpam } from "./spam";
 
 /**
@@ -231,7 +232,7 @@ export interface ReconnectState {
 async function readState(env: Env): Promise<ReconnectState> {
   const out: ReconnectState = { reachable: false, connected: null, needs_pairing: null, helper: false, pair: null };
   try {
-    const r = await env.ORIGIN.fetch(ORIGIN_STATUS_URL, { method: "GET", headers: { Accept: "application/json" } });
+    const r = await env.ORIGIN.fetch(ORIGIN_STATUS_URL, { method: "GET", headers: originHeaders(env, { Accept: "application/json" }) });
     if (r.ok) {
       const s = (await r.json()) as { google?: { connected?: unknown; needs_pairing?: unknown } };
       out.reachable = true;

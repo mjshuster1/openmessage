@@ -43,7 +43,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 G=(gcloud ${PROJECT_ARGS[@]+"${PROJECT_ARGS[@]}"})
 vm() { "${G[@]}" compute ssh --quiet "$NAME" --zone "$ZONE" -- "$@" 2>&1 | { grep --line-buffered -v 'Pseudo-terminal' || true; }; }
 status() {
-  vm 'curl -s -m 5 127.0.0.1:7007/api/status | jq -r "if .google == null then \"not running\" else \"\(if .google.connected then \"connected\" else \"DISCONNECTED\" end) (\(.google.supervisor.state // \"?\")\(if .google.supervisor.block_reason then \", \" + .google.supervisor.block_reason else \"\" end))\" end" 2>/dev/null || echo "not running"'
+  vm '{ if command -v om-api >/dev/null; then sudo om-api /api/status -s -m 5; else curl -s -m 5 127.0.0.1:7007/api/status; fi; } | jq -r "if .google == null then \"not running\" else \"\(if .google.connected then \"connected\" else \"DISCONNECTED\" end) (\(.google.supervisor.state // \"?\")\(if .google.supervisor.block_reason then \", \" + .google.supervisor.block_reason else \"\" end))\" end" 2>/dev/null || echo "not running"'
 }
 
 if [ -z "$GIVEN" ]; then

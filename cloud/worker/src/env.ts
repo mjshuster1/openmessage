@@ -25,6 +25,8 @@ export interface Env {
   RECONNECT_SECRET?: string;
   /** Optional: base URL of the Reconnect app downloads (default: the fork's latest release). */
   RECONNECT_DOWNLOAD_URL?: string;
+  /** Optional: OpenMessage's control token, sent on every call to the VM (origin.ts). */
+  CONTROL_TOKEN?: string;
   /** Optional Workers VPC Service: the VM's om-pair-helper (127.0.0.1:7011). */
   PAIR?: Fetcher;
 }
