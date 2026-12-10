@@ -112,7 +112,17 @@ func newE2EServer(logger zerolog.Logger) (_ *e2eServer, cleanup func(), resultEr
 	if err != nil {
 		return nil, nil, err
 	}
-	controlAuth, err := web.NewControlAuth(dataDir, logger)
+	// Playwright puts this fixed test token in its contexts' cookie jar, so
+	// the suite runs against the same enforced auth as a real daemon.
+	if token := strings.TrimSpace(os.Getenv("OPENMESSAGES_E2E_CONTROL_TOKEN")); token != "" {
+		if err := os.WriteFile(filepath.Join(dataDir, web.ControlTokenFile), []byte(token+"\n"), 0o600); err != nil {
+			_ = os.RemoveAll(dataDir)
+			return nil, nil, err
+		}
+	}
+	// The fixture server always enforces, so the suite proves the enforced
+	// path (security.spec.js expects 401s) whatever the fork's default.
+	controlAuth, err := web.NewControlAuth(dataDir, web.AuthModeEnforce, logger)
 	if err != nil {
 		_ = os.RemoveAll(dataDir)
 		return nil, nil, err

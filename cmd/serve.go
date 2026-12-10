@@ -743,9 +743,18 @@ func RunServe(logger zerolog.Logger, args ...string) error {
 
 	httpEnabled := opts.web || opts.mcpSSE
 	if httpEnabled {
-		controlAuth, err := web.NewControlAuth(a.DataDir, logger)
+		// Fork-only switch (mjshuster1): read once at startup. Exactly
+		// "enforce" refuses unauthenticated /api/* and /mcp* requests with
+		// 401 (upstream #261); anything else keeps accept-and-log.
+		controlAuthMode := web.ControlAuthModeFromEnv()
+		controlAuth, err := web.NewControlAuth(a.DataDir, controlAuthMode, logger)
 		if err != nil {
 			return fmt.Errorf("initialize local control authentication: %w", err)
+		}
+		if controlAuthMode == web.AuthModeEnforce {
+			logger.Info().Str("mode", controlAuthMode).Msg("Control auth: refusing API and MCP requests without the control token")
+		} else {
+			logger.Warn().Str("mode", controlAuthMode).Msg("Control auth: API and MCP requests without the control token are allowed and logged; set " + web.ControlAuthEnv + "=enforce to refuse them")
 		}
 		httpHandler := http.Handler(nil)
 		if opts.web {
@@ -804,6 +813,13 @@ func RunServe(logger zerolog.Logger, args ...string) error {
 		// Fork addition (mjshuster1): manual spam block/unblock endpoint.
 		httpHandler = spamWatcher.WrapHTTP(httpHandler, localapi.LoadControlToken(a.DataDir))
 
+		if !isLoopbackListenHost(host) {
+			if controlAuthMode == web.AuthModeEnforce {
+				logger.Warn().Str("addr", listenAddr).Msg("Listening beyond loopback: every API and MCP request needs the control token, and the web UI needs a loopback Host, so reach it through a loopback port forward")
+			} else {
+				logger.Warn().Str("addr", listenAddr).Msg("Listening beyond loopback without " + web.ControlAuthEnv + "=enforce: API and MCP requests without the control token are still served; the web UI needs a loopback Host, so reach it through a loopback port forward")
+			}
+		}
 		ln, err := net.Listen("tcp", listenAddr)
 		if err != nil {
 			return fmt.Errorf("listen on %s: %w", listenAddr, err)
@@ -995,6 +1011,17 @@ func initializeWhatsAppForServe(
 		return nil, false
 	}
 	return whatsappBridge, true
+}
+
+// isLoopbackListenHost reports whether OPENMESSAGES_HOST binds only this
+// machine's loopback interface.
+func isLoopbackListenHost(host string) bool {
+	host = strings.Trim(strings.TrimSpace(host), "[]")
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 func newMCPHTTPHandler(mcpSrv *mcpserver.MCPServer, baseURL string) http.Handler {
