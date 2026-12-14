@@ -282,6 +282,32 @@ func TestSalesPitchPhrasesMatchAndContractorsDoNot(t *testing.T) {
 	}
 }
 
+func TestLoanOfferPhrasesMatchAndRealTalkDoesNot(t *testing.T) {
+	pitches := []string{
+		"Hey Matthew, its Joe with LendCo. Would this offer work for the business?\n\nTerm Loan Approval\nAmount: $225,000\nTerm: 36 Months\nMonthly Pmt: $7,125\nPayback: $256,500",
+		"Hi Matt, Line of Credit Approval for $150,000 is ready. Want details?",
+		"Your business is pre-approved for funding up to $500k. Reply YES.",
+		"Merchant cash advance available today, same-day deposit.",
+	}
+	for _, body := range pitches {
+		if got := matchRules(Rules{}, "+15550001111", body); len(got) == 0 {
+			t.Errorf("loan pitch not matched: %q", body)
+		}
+	}
+	real := []string{
+		"Would folks be available for a condo meeting? Agenda: capital improvements, fees and reserves",
+		"if he wants to bring capital and open doors for us, I'm still not clear on the risk",
+		"I'm assuming this contract is for funding? That would be a corporate attorney.",
+		"Did the mortgage loan go through? Let me know what the bank said.",
+		"Would this work for dinner Friday?",
+	}
+	for _, body := range real {
+		if got := matchRules(Rules{}, "+15550002222", body); len(got) != 0 {
+			t.Errorf("real text matched %v: %q", got, body)
+		}
+	}
+}
+
 func TestOptOutEnd2EndMatches(t *testing.T) {
 	if got := matchRules(Rules{}, "+15550001111", "Give today before midnight! End2End"); len(got) == 0 {
 		t.Error("End2End opt-out not matched")

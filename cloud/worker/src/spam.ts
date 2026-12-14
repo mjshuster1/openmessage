@@ -63,7 +63,7 @@ label{display:block;margin:.4em 0}small{color:#666}.warn{color:#b42318}
 <h2>What should happen to a match?</h2>
 <label><input type="radio" name="mode" value="log"> Just list it below. Nothing gets blocked.</label>
 <label><input type="radio" name="mode" value="block"> Block it and report it as spam automatically.</label>
-<p><small>Saved contacts and group chats are never blocked automatically, and a day's automatic blocks are capped. Common political-text phrases, such as "paid for by" and "reply stop", are always included.</small></p>
+<p><small>Saved contacts and group chats are never blocked automatically, and a day's automatic blocks are capped. Common political-text, sales-pitch and loan-offer phrases, such as "paid for by", "reply stop" and "term loan approval", are always included.</small></p>
 <h2>Words and phrases</h2>
 <p><small>One per line. A text from a stranger that contains one is a match.</small></p>
 <textarea id="phrases" spellcheck="false"></textarea>

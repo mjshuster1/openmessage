@@ -79,6 +79,22 @@ var BuiltinPhrases = []string{
 	"hvac tune up",
 	"a/c tune-up",
 	"furnace tune-up",
+	// Unsolicited business-loan offers ("Would this offer work for the
+	// business? Term Loan Approval ... Payback: $..."). Bare words such as
+	// "capital", "funding" or "loan" turn up in real conversations, so
+	// these are the offer's own wording.
+	"would this offer work",
+	"term loan approval",
+	"loan approval amount",
+	"line of credit approval",
+	"monthly pmt",
+	"payback:",
+	"payback amount",
+	"merchant cash advance",
+	"working capital offer",
+	"business funding offer",
+	"pre-approved for funding",
+	"approved for funding",
 }
 
 // Rules is the shape of spam-rules.json. Phrases match case-insensitively
