@@ -25,3 +25,8 @@ PUBLIC_URL = "https://openmessage-connector.mjshuster1.workers.dev"
 # Secrets (set in the dashboard or with `wrangler secret put`, never in this file):
 #   ALLOWED_EMAIL (the one Google account allowed to sign in; a secret so it
 #   stays out of this public repo), GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET
+
+# Reconnect and spam pages: the VM's om-pair-helper (127.0.0.1:7011).
+[[vpc_services]]
+binding = "PAIR"
+service_id = "01a27a0a-a11a-7710-a614-7ba881f81c98"
