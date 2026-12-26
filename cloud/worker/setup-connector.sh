@@ -107,7 +107,7 @@ echo "Cloudflare account: $(json 'd=>d.accounts[0].name' <<<"$who") ($(json 'd=>
 
 echo "1/6 Tunnel '$TUNNEL'  (sign-in: $AUTH)"
 tline=$(W tunnel list 2>/dev/null | grep -E "│ *$UUID *│ *$TUNNEL *│" || true)
-TUNNEL_ID=$(grep -oE "$UUID" <<<"$tline" | head -1)
+TUNNEL_ID=$(grep -oE "$UUID" <<<"$tline" | head -1 || true)
 [ -n "$TUNNEL_ID" ] || { echo "No tunnel named $TUNNEL. Create it (Workers VPC, Tunnels) and install it on the VM (create-vm.sh)." >&2; exit 1; }
 grep -q healthy <<<"$tline" || echo "   warning: the tunnel isn't healthy yet; the connector won't answer until it is."
 echo "   $TUNNEL_ID"
@@ -188,7 +188,7 @@ if [ -z "$PUBLIC_URL" ]; then
   # The Worker answers only on PUBLIC_URL's host, so this placeholder deploy serves nothing.
   write_cfg "https://placeholder.invalid"
   out=$(W deploy -c "$CFG" 2>&1) || { echo "$out" >&2; exit 1; }
-  PUBLIC_URL=$(grep -oE "https://$WORKER\.[a-z0-9-]+\.workers\.dev" <<<"$out" | head -1)
+  PUBLIC_URL=$(grep -oE "https://$WORKER\.[a-z0-9-]+\.workers\.dev" <<<"$out" | head -1 || true)
   [ -n "$PUBLIC_URL" ] || { echo "$out" >&2; echo "Couldn't find the workers.dev URL above (is workers.dev turned on for the account?)." >&2; exit 1; }
 fi
 write_cfg "$PUBLIC_URL"

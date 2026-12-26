@@ -285,6 +285,30 @@ hasnt "never goes backwards" "installed" "$out"
 out=$(update_run "not json" "")
 has "bad answer from GitHub changes nothing" "will retry tomorrow" "$out"
 
+echo "om-update.sh: a release that crashes on start is rolled back"
+sandbox
+releases="[$(rel v1-vm6 'x' 4),$(rel v1-vm5 'x' 30)]"
+cat > "$B/curl" <<EOF
+#!/usr/bin/env bash
+case "\$*" in
+  *om-repo*) echo o/r ;;
+  *om-release*) echo latest ;;
+  *api.github.com*) echo '$releases' ;;
+esac
+EOF
+# Healthy until the new program is in place, then never active or connected.
+printf '#!/bin/sh\n[ "$1" = is-active ] || exit 0\ngrep -q good "%s"\n' "$T/binary" > "$B/systemctl"
+printf '#!/bin/sh\ngrep -q good "%s" && echo "{\\"google\\":{\\"connected\\":true}}"\n' "$T/binary" > "$B/om-api"
+printf '#!/bin/sh\necho crashes > "%s"\n' "$T/binary" > "$B/install-release"
+printf '#!/bin/sh\n' > "$B/sleep"
+chmod +x "$B"/*
+echo 'x@v1-vm5' > "$T/stamp"; echo good > "$T/binary"
+out=$(OM_API=$B/om-api OM_STAMP=$T/stamp OM_SKIP=$T/skip OM_PREV_DIR=$T/prev OM_BIN=$T/binary OM_INSTALL=$B/install-release sh "$SRC/vm/om-update.sh" 2>&1)
+has "says it rolled back" "rolling back to v1-vm5" "$out"
+[ "$(cat "$T/binary")" = good ] && ok "the old program is back" || no "the old program is back" "$out"
+[ "$(cat "$T/skip" 2>/dev/null)" = v1-vm6 ] && ok "and that release is skipped" || no "and that release is skipped" "$out"
+done_sandbox
+
 echo "deploy.sh --from-browser: start to finish"
 sandbox; stub_scripts; cp "$SRC/handback.sh" "$C/handback.sh"
 args=(--client-owned --from-browser --user mike --email mike@example.com --project openmessage-mike-ab12 --label "Mike H" --timezone America/New_York --alert-email h@x.co)

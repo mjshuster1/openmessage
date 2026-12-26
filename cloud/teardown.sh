@@ -113,7 +113,9 @@ if [ -n "$WORKER$TUNNEL" ]; then
   fi
   TUNNEL_NAME= TUNNEL_SHARED=
   if [ -n "$TUNNEL_ID" ]; then
-    TUNNEL_NAME=$(grep -E "│ *$TUNNEL_ID *│" <<<"$tunnels" | awk -F'│' '{gsub(/ /,"",$3); print $3}' | head -1)
+    TUNNEL_NAME=$(grep -E "│ *$TUNNEL_ID *│" <<<"$tunnels" | awk -F'│' '{gsub(/ /,"",$3); print $3}' | head -1 || true)
+    # Already deleted: nothing left to remove, and the rest still can be.
+    [ -n "$TUNNEL_NAME" ] || [ -z "$tunnels" ] || TUNNEL_ID=
     # The list shows a tunnel id's first 8 characters. Other services on it keep it alive.
     TUNNEL_SHARED=$(grep -E "│ *${TUNNEL_ID:0:8}\.\.\. *│" <<<"$vpcs" | { [ -n "$VPC_ID" ] && grep -v "$VPC_ID" || cat; } | { [ -n "$PAIR_ID" ] && grep -v "$PAIR_ID" || cat; } \
       | awk -F'│' '{gsub(/ /,"",$3); print $3}' | paste -sd, - || true)

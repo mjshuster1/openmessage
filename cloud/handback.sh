@@ -122,6 +122,8 @@ echo "2/5 Who can open the project"
 policy=$("${G[@]}" projects get-iam-policy "$PROJECT" --format=json 2>/dev/null)
 if [ -z "$policy" ]; then
   fail "couldn't read the project's permissions (is gcloud signed in to an account that can?)"
+elif ! jq -e --arg me "user:$EMAIL" '[.bindings[] | select(.role == "roles/owner") | .members[]] | map(ascii_downcase) | index($me)' <<<"$policy" >/dev/null; then
+  fail "$EMAIL isn't an Owner of the project, so nobody was removed. Add them in the console (IAM), then run this again"
 else
   others=$(jq -r --arg me "user:$EMAIL" '[.bindings[] | .role as $r | .members[] | select((startswith("user:") or startswith("group:") or startswith("domain:")) and (ascii_downcase != $me)) | "\(.)\t\($r)"] | unique | sort_by(split("\t")[1] == "roles/owner")[]' <<<"$policy")
   if [ -z "$others" ]; then
@@ -138,8 +140,6 @@ else
       fail "others still have access to the project: $(cut -f1 <<<"$others" | sort -u | paste -sd, -)"
     fi
   fi
-  jq -e --arg me "user:$EMAIL" '[.bindings[] | select(.role == "roles/owner") | .members[]] | map(ascii_downcase) | index($me)' <<<"$policy" >/dev/null \
-    || fail "$EMAIL isn't an Owner of the project; add them in the console (IAM) before anyone else is removed"
 fi
 
 # ------------------------------------------------------------ 3. local files

@@ -76,6 +76,8 @@ fi
 # alert.env is sourced by sh on the VM, so values are single-quoted (the
 # label and topic can't contain quotes: both are checked above).
 # Line 1 of stdin is the topic; the rest is the file.
+# A failure in here must still show its message, so don't let set -e exit first.
+failed=no
 out=$( { printf '%s\n' "$TOPIC"
          if [ "$EMAIL" = yes ]; then echo "ALERT_EMAIL='yes'"; else printf "NTFY_TOPIC='%s'\n" "$TOPIC"; fi
          [ -z "$LABEL" ] || printf "ALERT_NAME='%s'\n" "$LABEL"
@@ -94,9 +96,9 @@ out=$( { printf '%s\n' "$TOPIC"
     curl -fsS -m 15 -o /dev/null -H $(printf %q "Title: $TEST_TITLE") -H 'Tags: bell' \
       -d $(printf %q "$TEST_BODY") \
       \"https://ntfy.sh/\$topic\" && echo 'test notification sent'
-  fi")
+  fi") || failed=yes
 echo "$out"
-grep -qE 'test (notification|notice) sent' <<<"$out" || { echo "Alerts were not set up (see above)." >&2; exit 1; }
+[ "$failed" = no ] && grep -qE 'test (notification|notice) sent' <<<"$out" || { echo "Alerts were not set up (see above)." >&2; exit 1; }
 if [ "$EMAIL" = yes ]; then
   echo "Email alerts are on for $NAME: the test notice \"$TEST_TITLE\" should arrive by email within a few minutes."
   exit 0

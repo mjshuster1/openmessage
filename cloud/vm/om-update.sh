@@ -54,16 +54,22 @@ fi
 
 was=no
 connected && was=yes
+# Asked before the install: a new release that crashes on start is not "active"
+# afterwards, and must be rolled back rather than taken for a stopped server.
+running=no
+systemctl is-active --quiet openmessage && running=yes
 mkdir -p "$PREV"
 cp -p "$BIN" "$PREV/openmessage"
 cp -p "$STAMP" "$PREV/release" 2>/dev/null || true
 
 log "updating $current -> $latest"
 if ! OM_TAG=$latest "${OM_INSTALL:-/usr/local/sbin/om-install-release}"; then
-  log "install of $latest failed; nothing changed"
+  # It may have failed after replacing the program, so put the old one back.
+  install -m 755 "$PREV/openmessage" "$BIN"
+  log "install of $latest failed; kept $current"
   exit 1
 fi
-systemctl is-active --quiet openmessage || { log "updated to $latest (OpenMessage wasn't running)"; exit 0; }
+[ "$running" = yes ] || { log "updated to $latest (OpenMessage wasn't running)"; exit 0; }
 
 if [ "$was" = yes ]; then
   i=0

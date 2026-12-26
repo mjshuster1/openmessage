@@ -31,6 +31,8 @@ jobs:
             goarch: amd64
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
 
       - uses: actions/setup-go@v5
         with:
@@ -43,7 +45,7 @@ jobs:
           GOARCH: ${{ matrix.goarch }}
           CGO_ENABLED: 0
         run: |
-          version="${GITHUB_REF_NAME:-${{ inputs.tag }}}"
+          version="${{ inputs.tag || github.ref_name }}"
           mkdir -p dist
           go build -trimpath -ldflags "-s -w -X main.version=${version}" -o dist/openmessage .
           tar -C dist -czf "openmessage-${{ matrix.goos }}-${{ matrix.goarch }}.tar.gz" openmessage
@@ -61,6 +63,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
 
       - uses: actions/setup-go@v5
         with:
@@ -168,12 +172,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ inputs.tag || github.ref }}
           fetch-depth: 0
 
       - name: Determine tag
         id: tag
         run: |
-          tag="${GITHUB_REF_NAME:-${{ inputs.tag }}}"
+          tag="${{ inputs.tag || github.ref_name }}"
           echo "tag=${tag}" >> "$GITHUB_OUTPUT"
 
       - name: Download all artifacts

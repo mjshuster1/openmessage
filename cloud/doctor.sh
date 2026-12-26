@@ -271,7 +271,7 @@ if [ -n "$SAVE" ]; then
   touch "$FLEET"
   tmp=$(mktemp)
   awk -F'\t' -v l="$SAVE" '$1 != l' "$FLEET" > "$tmp"
-  printf '%s\t%s\t%s\t%s\t%s\n' "$SAVE" "$NAME" "$ZONE" "$PROJECT" "$CONNECTOR" >> "$tmp"
+  printf '%s\t%s\t%s\t%s\t%s\n' "$SAVE" "$NAME" "$ZONE" "${PROJECT:-unknown}" "$CONNECTOR" >> "$tmp"
   mv "$tmp" "$FLEET"
   echo "Saved $SAVE to $FLEET"
   exit 0
