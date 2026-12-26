@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"sort"
 	"time"
 
 	"github.com/maxghenis/openmessage/internal/story"
@@ -140,17 +141,18 @@ func buildTemplateData(stats *story.Stats, st *story.Story, config VizConfig) te
 		sections = distributePhotos(sections, config.Photos)
 	}
 
-	// Pre-serialize chart data as JSON for Chart.js
+	// Replace "me" with Person1 name in stats and story so labels/colors match
+	renameMeSender(stats, config.Person1)
+	renameStoryMeSender(st, config.Person1)
+
+	// Pre-serialize chart data as JSON for Chart.js (after the rename above, or
+	// every message counts for person2)
 	monthlyLabels, series1, series2 := buildMonthlyChartData(stats, config)
 	monthlyLabelsJSON, _ := json.Marshal(monthlyLabels)
 	series1JSON, _ := json.Marshal(series1)
 	series2JSON, _ := json.Marshal(series2)
 
-	// Replace "me" with Person1 name in stats and story so labels/colors match
-	renameMeSender(stats, config.Person1)
-	renameStoryMeSender(st, config.Person1)
-
-	senderLabels, senderValues := buildSenderSplitData(stats)
+	senderLabels, senderValues := buildSenderSplitData(stats, config.Person1)
 	senderLabelsJSON, _ := json.Marshal(senderLabels)
 	senderValuesJSON, _ := json.Marshal(senderValues)
 
@@ -216,11 +218,20 @@ func splitBySender(bySender map[string]int, person1 string) (p1Count, p2Count in
 	return
 }
 
-// buildSenderSplitData creates labels and values for the donut chart.
-func buildSenderSplitData(stats *story.Stats) (labels []string, values []int) {
-	for sender, count := range stats.SenderSplit {
+// buildSenderSplitData creates labels and values for the donut chart, person1
+// first: the chart's colors go by position.
+func buildSenderSplitData(stats *story.Stats, person1 string) (labels []string, values []int) {
+	for sender := range stats.SenderSplit {
 		labels = append(labels, sender)
-		values = append(values, count)
+	}
+	sort.Slice(labels, func(i, j int) bool {
+		if (labels[i] == person1) != (labels[j] == person1) {
+			return labels[i] == person1
+		}
+		return labels[i] < labels[j]
+	})
+	for _, sender := range labels {
+		values = append(values, stats.SenderSplit[sender])
 	}
 	return
 }

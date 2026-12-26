@@ -937,6 +937,10 @@ func APIHandlerWithOptions(store *db.Store, cli *client.Client, logger zerolog.L
 			}
 			convo, err := store.GetConversation(convID)
 			if err != nil {
+				if errors.Is(err, sql.ErrNoRows) {
+					httpError(w, "conversation not found", 404)
+					return
+				}
 				httpError(w, "get conversation: "+err.Error(), 500)
 				return
 			}
@@ -999,6 +1003,10 @@ func APIHandlerWithOptions(store *db.Store, cli *client.Client, logger zerolog.L
 			}
 			convo, err := store.GetConversation(convID)
 			if err != nil {
+				if errors.Is(err, sql.ErrNoRows) {
+					httpError(w, "conversation not found", 404)
+					return
+				}
 				httpError(w, "get conversation: "+err.Error(), 500)
 				return
 			}
@@ -2396,12 +2404,20 @@ func APIHandlerWithOptions(store *db.Store, cli *client.Client, logger zerolog.L
 			}
 		}
 
-		// Upsert into local DB so it shows in the sidebar
-		store.UpsertConversation(&db.Conversation{
+		// Add it to the local DB so it shows in the sidebar. A thread already
+		// there keeps its participants, unread count and place in the list.
+		if existing, err := store.GetConversation(convoID); err == nil && existing != nil {
+			if existing.Name != "" {
+				name = existing.Name
+			}
+		} else if err := store.UpsertConversation(&db.Conversation{
 			ConversationID: convoID,
 			Name:           name,
 			LastMessageTS:  time.Now().UnixMilli(),
-		})
+		}); err != nil {
+			httpError(w, "store conversation: "+err.Error(), 500)
+			return
+		}
 		publishConversations()
 
 		writeJSON(w, map[string]any{
@@ -3067,12 +3083,12 @@ func APIHandlerWithOptions(store *db.Store, cli *client.Client, logger zerolog.L
 			return
 		}
 		convo, err := store.GetConversation(req.ConversationID)
-		if err != nil {
-			httpError(w, "get conversation: "+err.Error(), 500)
+		if errors.Is(err, sql.ErrNoRows) {
+			httpError(w, "conversation not found", 404)
 			return
 		}
-		if convo == nil {
-			httpError(w, "conversation not found", 404)
+		if err != nil {
+			httpError(w, "get conversation: "+err.Error(), 500)
 			return
 		}
 		if convo.SourcePlatform != "whatsapp" {

@@ -75,25 +75,18 @@ func phraseSize(count, maxCount int) string {
 }
 
 // phraseColor returns a CSS color interpolated between primary and secondary based on BySender.
-// Primary represents "me" (person1), secondary represents others (person2).
-// The color blends based on the ratio of non-"me" usage.
-func phraseColor(bySender map[string]int, primary, secondary string) string {
-	if len(bySender) == 0 {
-		return primary
-	}
+// Primary represents person1, secondary everyone else; the color blends by the
+// others' share. It returns template.CSS because html/template rejects a plain
+// "rgb(...)" string; the value is always built from three integers.
+func phraseColor(bySender map[string]int, person1, primary, secondary string) template.CSS {
 	total := 0
 	for _, c := range bySender {
 		total += c
 	}
-	if total == 0 {
-		return primary
+	ratio := 0.0
+	if total > 0 {
+		ratio = float64(total-bySender[person1]) / float64(total)
 	}
-
-	// Count messages from non-"me" senders to determine blend ratio
-	meCount := bySender["me"]
-	otherCount := total - meCount
-
-	ratio := float64(otherCount) / float64(total)
 
 	// Parse hex colors and interpolate
 	r1, g1, b1 := parseHex(primary)
@@ -103,7 +96,7 @@ func phraseColor(bySender map[string]int, primary, secondary string) string {
 	g := int(float64(g1)*(1-ratio) + float64(g2)*ratio)
 	b := int(float64(b1)*(1-ratio) + float64(b2)*ratio)
 
-	return fmt.Sprintf("rgb(%d, %d, %d)", r, g, b)
+	return template.CSS(fmt.Sprintf("rgb(%d, %d, %d)", r, g, b))
 }
 
 func parseHex(hex string) (r, g, b int) {
@@ -991,7 +984,7 @@ h3 { font-size: clamp(1.3rem, 2.5vw, 1.8rem); line-height: 1.3; }
             {{range $.Stats.TopPhrases}}{{if gt .Count $maxCount}}{{$maxCount = .Count}}{{end}}{{end}}
             {{range $.Stats.TopPhrases}}
             <span class="phrase"
-                style="font-size: {{phraseSize .Count $maxCount}}; color: {{phraseColor .BySender $.Config.PrimaryColor $.Config.SecondaryColor}};">
+                style="font-size: {{phraseSize .Count $maxCount}}; color: {{phraseColor .BySender $.Config.Person1 $.Config.PrimaryColor $.Config.SecondaryColor}};">
                 {{.Phrase}}
                 <span class="tooltip">
                     {{.Phrase}}: {{.Count}} times
