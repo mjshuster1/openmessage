@@ -4,9 +4,11 @@ import "strings"
 
 // pendingStatusMarkers indicate a message whose content may still arrive (media
 // downloading, message sending, etc.). An empty body for one of these is a
-// placeholder, not a stub, so it must be kept.
+// placeholder, not a stub, so it must be kept. DOWNLOAD, EXPIRED and DECRYPT also
+// cover incoming messages the phone has not fetched, could not fetch or could
+// not decrypt: someone did send something, so the arrival must be recorded.
 var pendingStatusMarkers = []string{
-	"DOWNLOADING", "UPLOADING", "SENDING", "YET_TO_SEND",
+	"DOWNLOAD", "EXPIRED", "DECRYPT", "UPLOADING", "SENDING", "YET_TO_SEND",
 	"PROCESSING", "VALIDATING", "RESENDING", "QUEUED",
 }
 
@@ -43,7 +45,8 @@ const emptyStubSQLPredicate = `
 	TRIM(body) = '' AND TRIM(COALESCE(media_id,'')) = '' AND TRIM(COALESCE(reactions,'')) = ''
 	AND TRIM(status) != ''
 	AND upper(status) NOT LIKE 'TOMBSTONE%'
-	AND upper(status) NOT LIKE '%DOWNLOADING%' AND upper(status) NOT LIKE '%UPLOADING%'
+	AND upper(status) NOT LIKE '%DOWNLOAD%' AND upper(status) NOT LIKE '%EXPIRED%'
+	AND upper(status) NOT LIKE '%DECRYPT%' AND upper(status) NOT LIKE '%UPLOADING%'
 	AND upper(status) NOT LIKE '%SENDING%' AND upper(status) NOT LIKE '%YET_TO_SEND%'
 	AND upper(status) NOT LIKE '%PROCESSING%' AND upper(status) NOT LIKE '%VALIDATING%'
 	AND upper(status) NOT LIKE '%RESENDING%' AND upper(status) NOT LIKE '%QUEUED%'

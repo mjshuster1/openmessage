@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -556,5 +557,42 @@ func TestHandleTyping_ResolvesParticipantName(t *testing.T) {
 	}
 	if !got.typing {
 		t.Fatal("typing = false, want true")
+	}
+}
+
+// A cookie update arriving during a session save must not deadlock: the save
+// may not hold CookiesLock while SessionData takes it again.
+func TestSessionSaveDoesNotDeadlockWithCookieUpdates(t *testing.T) {
+	auth := libgm.NewAuthData()
+	auth.SetCookies(map[string]string{"SID": "0"})
+	h := &EventHandler{
+		Logger:              zerolog.Nop(),
+		SessionPath:         filepath.Join(t.TempDir(), "session.json"),
+		Client:              &Client{GM: libgm.NewClient(auth, nil, zerolog.Nop(), exhttp.ClientSettings{}), Logger: zerolog.Nop()},
+		PersistCookiesEvery: time.Nanosecond,
+	}
+	stop, done := make(chan struct{}), make(chan struct{})
+	go func() {
+		for i := 0; ; i++ {
+			select {
+			case <-stop:
+				return
+			default:
+				auth.SetCookies(map[string]string{"SID": strconv.Itoa(i)})
+			}
+		}
+	}()
+	go func() {
+		defer close(done)
+		for range 100 {
+			h.handleAuthRefresh()
+			h.maybePersistRotatedCookies()
+		}
+	}()
+	defer close(stop)
+	select {
+	case <-done:
+	case <-time.After(20 * time.Second):
+		t.Fatal("session save deadlocked with a cookie update")
 	}
 }

@@ -390,12 +390,27 @@ func UpdateSessionCookies(sessionPath string, cookies map[string]string) error {
 	if err != nil {
 		return fmt.Errorf("encode session: %w", err)
 	}
-	tmp := sessionPath + ".tmp"
-	if err := os.WriteFile(tmp, append(updated, '\n'), 0o600); err != nil {
-		return fmt.Errorf("write session: %w", err)
+	// Same steps as client.SaveSession: unique temp file, fsync, rename, so a
+	// crash or a concurrent save never leaves an empty session.json.
+	tmp, err := os.CreateTemp(filepath.Dir(sessionPath), ".session-*.json")
+	if err != nil {
+		return fmt.Errorf("create temp session: %w", err)
 	}
-	if err := os.Chmod(tmp, 0o600); err != nil {
+	defer os.Remove(tmp.Name()) // no-op once the rename succeeds
+	if err := tmp.Chmod(0o600); err != nil {
+		tmp.Close()
 		return fmt.Errorf("secure session: %w", err)
 	}
-	return os.Rename(tmp, sessionPath)
+	if _, err := tmp.Write(append(updated, '\n')); err != nil {
+		tmp.Close()
+		return fmt.Errorf("write session: %w", err)
+	}
+	if err := tmp.Sync(); err != nil {
+		tmp.Close()
+		return fmt.Errorf("sync session: %w", err)
+	}
+	if err := tmp.Close(); err != nil {
+		return fmt.Errorf("close session: %w", err)
+	}
+	return os.Rename(tmp.Name(), sessionPath)
 }

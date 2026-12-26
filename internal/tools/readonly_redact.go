@@ -24,6 +24,9 @@ var otpYearCueRE = regexp.MustCompile(`(?i)\b(?:code|pin|otp|passcode|2fa)\W{0,3
 // as an identifier, reference or quantity rather than a secret.
 var otpIDContextRE = regexp.MustCompile(`(?i)(?:^|[^a-z])(?:id|ids|conv|conversation|msg|ref|reference|order|flight|room|suite|ste|apt|unit|ext|extension|box|no|number|num|route|bus|gate|seat|invoice|ticket|case|ending in|ending|account|acct|card|zip|platform|version|v|at|by|until|till|before|after|around)\s*$`)
 
+// otpAssignRE matches "pin=" and the like right before a number.
+var otpAssignRE = regexp.MustCompile(`(?i)\b(?:code|pin|otp|passcode)=$`)
+
 // otpAmountContextRE matches the end of the text before a number that makes
 // it an amount of money ("paid 2500", "owes me 300", "rent is 2400"), which a
 // nearby "verify" or "sign in" doesn't turn into a code.
@@ -100,7 +103,7 @@ func RedactOneTimeCodes(s string) string {
 		}
 		i = j
 		for _, cand := range otpChunkCandidates(runs, seps) {
-			start, ok := otpCandidateStart(s, cand.start)
+			start, ok := otpCandidateStart(s, cand.start, cand.end)
 			if !ok || !otpRightOK(s, cand.end) {
 				continue
 			}
@@ -187,7 +190,7 @@ func otpChunkCandidates(runs []digitRun, seps []byte) []otpCandidate {
 
 // otpCandidateStart checks what precedes a candidate and returns where the
 // redaction starts (earlier when a letter prefix like "G-" belongs to it).
-func otpCandidateStart(s string, start int) (int, bool) {
+func otpCandidateStart(s string, start, end int) (int, bool) {
 	if start == 0 {
 		return 0, true
 	}
@@ -208,8 +211,13 @@ func otpCandidateStart(s string, start int) (int, bool) {
 		return 0, false // negative number, range, or tail of a phone/date
 	}
 	if isASCIIAlnum(c) || c == '_' || c == '$' || c == '/' || c == '\\' || c == '+' ||
-		c == '@' || c == '&' || c == '=' || c == '%' || c == '~' || c == '^' || c == '*' || c == '\'' {
-		return 0, false
+		c == '@' || c == '&' || c == '=' || c == '%' || c == '~' || c == '^' || c == '\'' {
+		if c != '=' || !otpAssignRE.MatchString(s[:start]) {
+			return 0, false
+		}
+	}
+	if c == '*' && start >= 2 && s[start-2] == '*' {
+		return 0, false // masked card or account number, "****1234"
 	}
 	if c == ':' || c == '.' || c == ',' {
 		if start >= 2 && isASCIIDigit(s[start-2]) {
@@ -224,10 +232,14 @@ func otpCandidateStart(s string, start int) (int, bool) {
 	if before := strings.TrimRight(s[:start], " :=#"); otpIDContextRE.MatchString(before) || otpAmountContextRE.MatchString(before) {
 		return 0, false
 	}
-	// A sender label in tool text: "← 22000: «…»" or "[ts] 22000: …".
-	for _, label := range []string{"← ", "→ ", "] "} {
-		if strings.HasSuffix(s[:start], label) {
-			return 0, false
+	// A sender label in tool text: "← 22000: «…»" or "[ts] 22000: …". The colon
+	// tells it from a message that starts with a bracketed name, "[TikTok] 482913
+	// is your code".
+	if strings.HasPrefix(s[end:], ":") {
+		for _, label := range []string{"← ", "→ ", "] "} {
+			if strings.HasSuffix(s[:start], label) {
+				return 0, false
+			}
 		}
 	}
 	return start, true

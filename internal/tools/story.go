@@ -433,8 +433,7 @@ func findPersonConversations(reads readsource.ReadSource, name string) ([]string
 		if c.IsGroup {
 			continue
 		}
-		if strings.Contains(strings.ToLower(c.Name), nameLower) ||
-			strings.Contains(strings.ToLower(c.Participants), nameLower) {
+		if conversationMentions(c, nameLower) {
 			matchingConvIDs = append(matchingConvIDs, c.ConversationID)
 			platform := c.SourcePlatform
 			if platform == "" {
@@ -467,8 +466,9 @@ func collectPersonMessages(a *app.App, name string) ([]*db.Message, []string, er
 	return deduped, convNames, nil
 }
 
-// deduplicateMessages removes near-duplicate messages (same body and timestamp
-// within 2 seconds). Keeps the first occurrence (by platform order).
+// deduplicateMessages removes copies of one message that arrived through two
+// conversations (same text and direction within 2 seconds). Repeats inside one
+// conversation, and messages with no text (photos), are real and kept.
 func deduplicateMessages(msgs []*db.Message) []*db.Message {
 	if len(msgs) <= 1 {
 		return msgs
@@ -493,7 +493,7 @@ func deduplicateMessages(msgs []*db.Message) []*db.Message {
 			if tsDiff > 2000 {
 				break // Too far apart in time
 			}
-			if tsDiff >= 0 && tsDiff <= 2000 && m.Body == prev.Body && m.IsFromMe == prev.IsFromMe {
+			if m.Body != "" && m.Body == prev.Body && m.IsFromMe == prev.IsFromMe && m.ConversationID != prev.ConversationID {
 				isDup = true
 				break
 			}

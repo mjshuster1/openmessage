@@ -1611,3 +1611,33 @@ func TestGetMessagesAroundMessage(t *testing.T) {
 		t.Fatalf("wrong conversation err = %v, want ErrMessageNotFound", err)
 	}
 }
+
+func TestSearchMessagesFTSAnswersItself(t *testing.T) {
+	store := newTestStore(t)
+	if err := store.UpsertMessage(&Message{MessageID: "m1", ConversationID: "c1", Body: "dinner on Tuesday", TimestampMS: 1}); err != nil {
+		t.Fatal(err)
+	}
+	// SearchMessagesFiltered hides an FTS error behind its LIKE fallback, so
+	// call the index directly.
+	msgs, err := store.searchMessagesFTS("tuesday", SearchFilter{ConversationID: "c1", Limit: 5})
+	if err != nil || len(msgs) != 1 || msgs[0].MessageID != "m1" {
+		t.Fatalf("searchMessagesFTS() = %v, %v", msgs, err)
+	}
+}
+
+func TestDedupePersonMessagesKeepsRealRepeats(t *testing.T) {
+	msgs := []*Message{
+		{MessageID: "a", ConversationID: "sms", Body: "ok", TimestampMS: 1000},
+		{MessageID: "b", ConversationID: "sms", Body: "ok", TimestampMS: 1500},
+		{MessageID: "c", ConversationID: "gchat", Body: "ok", TimestampMS: 1600},
+		{MessageID: "d", ConversationID: "sms", MediaID: "p1", TimestampMS: 1700},
+		{MessageID: "e", ConversationID: "gchat", MediaID: "p2", TimestampMS: 1800},
+	}
+	var got []string
+	for _, m := range dedupePersonMessages(msgs) {
+		got = append(got, m.MessageID)
+	}
+	if strings.Join(got, ",") != "a,b,d,e" {
+		t.Fatalf("kept %v, want a,b,d,e", got)
+	}
+}

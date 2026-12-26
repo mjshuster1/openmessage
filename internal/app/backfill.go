@@ -19,7 +19,10 @@ import (
 const (
 	recentReconcileConversationLimit = 50
 	recentReconcileMessageLimit      = 30
-	recentReconcileMaxPages          = 4
+	// recentReconcileMaxPages is a safety cap, far above any normal outage: a
+	// reconcile that stops short of the newest stored message leaves a hole.
+	recentReconcileMaxPages     = 40
+	pendingMediaRefreshMaxPages = 4
 	// windowBackfillMaxPages bounds one conversation's paging in a window
 	// backfill (50 messages a page), so a reply that never crosses the window
 	// boundary cannot page forever.
@@ -839,7 +842,12 @@ func (a *App) reconcileRecentConversationMessages(catchUp *googleCatchUp, conv *
 	// stored, where the next reconcile fetches it. Storing page by page, newest
 	// first, left a hole below the stored pages that no reconcile revisits.
 	var fetched []*gmproto.Message
-	for page := 0; page < recentReconcileMaxPages; page++ {
+	seen := map[string]bool{}
+	for page := 0; ; page++ {
+		if page >= recentReconcileMaxPages {
+			a.Logger.Warn().Str("conv_id", convID).Int("pages", page).Msg("Recent reconcile: page limit reached before the newest stored message; older missed messages need a backfill")
+			break
+		}
 		if !catchUp.stillCurrent() {
 			// Nothing stored: the next reconcile starts from the same boundary.
 			return false, true
@@ -860,6 +868,16 @@ func (a *App) reconcileRecentConversationMessages(catchUp *googleCatchUp, conv *
 		if len(msgs) == 0 {
 			break
 		}
+		fresh := 0
+		for _, msg := range msgs {
+			if id := msg.GetMessageID(); !seen[id] {
+				seen[id] = true
+				fresh++
+			}
+		}
+		if fresh == 0 {
+			break // the phone repeated a page
+		}
 		fetched = append(fetched, msgs...)
 
 		if localLatestTS == 0 {
@@ -871,7 +889,16 @@ func (a *App) reconcileRecentConversationMessages(catchUp *googleCatchUp, conv *
 
 		cursor = msgResp.GetCursor()
 		if cursor == nil {
-			break
+			// As in deepBackfillConversationWithTokenResult: a missing cursor
+			// does not mean the thread is exhausted.
+			oldest := oldestCursorAnchor(msgs, msgs)
+			if oldest == nil {
+				break
+			}
+			cursor = &gmproto.Cursor{
+				LastItemID:        oldest.GetMessageID(),
+				LastItemTimestamp: oldest.GetTimestamp() / 1000,
+			}
 		}
 	}
 
@@ -908,7 +935,7 @@ func (a *App) refreshPendingMediaMessageAttempt(convID, messageID string) (bool,
 	defer catchUp.finish()
 
 	var cursor *gmproto.Cursor
-	for page := 0; page < recentReconcileMaxPages; page++ {
+	for page := 0; page < pendingMediaRefreshMaxPages; page++ {
 		if !catchUp.stillCurrent() {
 			a.Logger.Warn().Str("conv_id", convID).Str("msg_id", messageID).Msg("Pending media refresh aborted because client changed or disconnected")
 			return false, true
@@ -1081,6 +1108,14 @@ func (a *App) storeMessage(msg *gmproto.Message) {
 		}
 	}
 	dbMsg.ReplyToID = client.ExtractReplyToID(msg)
+
+	// Convert iPhone reaction texts like the live path does. Otherwise catch-up
+	// stores again, as a plain message, a text already shown as a reaction.
+	if applied, err := a.Store.ApplyTapback(dbMsg); err != nil {
+		a.Logger.Warn().Err(err).Str("msg_id", dbMsg.MessageID).Msg("Failed to apply tapback")
+	} else if applied {
+		return
+	}
 
 	// Skip empty contentless stubs so backfill doesn't repopulate "Empty
 	// message" rows that the live path and startup repair remove.

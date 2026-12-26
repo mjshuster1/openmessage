@@ -108,8 +108,13 @@ func postProcessReadOnlyResult(result *mcp.CallToolResult, line string, redact b
 			if redact {
 				generic = redactStructured(generic)
 			}
-			if m, isMap := generic.(map[string]any); isMap && line != "" {
-				m["freshness"] = line
+			if m, isMap := generic.(map[string]any); isMap {
+				if line != "" {
+					m["freshness"] = line
+				}
+				if _, warned := m[untrustedWarningKey]; warned {
+					generic = warnedPayload(m) // keeps the warning the first JSON field
+				}
 			}
 			result.StructuredContent = generic
 		} else if redact {

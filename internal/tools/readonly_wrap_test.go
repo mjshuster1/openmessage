@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"github.com/mark3labs/mcp-go/server"
 
 	"github.com/maxghenis/openmessage/internal/app"
+	"github.com/maxghenis/openmessage/internal/db"
 )
 
 func fixedReporter(now *time.Time, snap *app.GoogleStatusSnapshot, googleOK *bool, newestMS int64, newestOK bool) *freshnessReporter {
@@ -228,4 +230,53 @@ func sortedReadOnly() []string {
 		}
 	}
 	return out
+}
+
+func TestReadOnlyWrapKeepsWarningFirst(t *testing.T) {
+	result := structuredResult(map[string]any{
+		"contains_untrusted_text": true,
+		"messages":                []messageSummary{{MessageID: "1", Body: "hi"}},
+	}, "x")
+	postProcessReadOnlyResult(result, "synced", true)
+	b, err := json.Marshal(result.StructuredContent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(string(b), `{"`+untrustedWarningKey+`":`) || !strings.Contains(string(b), `"freshness":"synced"`) {
+		t.Fatalf("structured = %s", b)
+	}
+}
+
+func TestConversationMentionsReadsValuesNotKeys(t *testing.T) {
+	c := &db.Conversation{Name: "", Participants: `[{"name":"Bob Ray","number":"+15551234567","is_me":false}]`}
+	for query, want := range map[string]bool{"bob": true, "555123": true, "num": false, "al": false, "is_": false} {
+		if got := conversationMentions(c, query); got != want {
+			t.Errorf("conversationMentions(%q) = %v, want %v", query, got, want)
+		}
+	}
+}
+
+func TestDeduplicateMessagesKeepsRealRepeats(t *testing.T) {
+	kept := deduplicateMessages([]*db.Message{
+		{ConversationID: "sms", Body: "ok", TimestampMS: 1000},
+		{ConversationID: "sms", Body: "ok", TimestampMS: 1500},
+		{ConversationID: "gchat", Body: "ok", TimestampMS: 1600},
+		{ConversationID: "sms", MediaID: "p1", TimestampMS: 1700},
+		{ConversationID: "sms", MediaID: "p2", TimestampMS: 1800},
+	})
+	if len(kept) != 4 {
+		t.Fatalf("kept %d messages, want 4", len(kept))
+	}
+}
+
+func TestLimitArgNeverMeansUnlimited(t *testing.T) {
+	if got := limitArg(map[string]any{"limit": float64(-1)}, 20); got != 1 {
+		t.Fatalf("limitArg(-1) = %d, want 1", got)
+	}
+}
+
+func TestUndeliveredMessageSaysSo(t *testing.T) {
+	if got := formatMessageDisplay(&db.Message{Status: "INCOMING_DOWNLOAD_FAILED"}); !strings.Contains(got, "check the phone") {
+		t.Fatalf("display = %q", got)
+	}
 }

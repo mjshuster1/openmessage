@@ -1885,3 +1885,42 @@ func TestDeepBackfillAndPhoneBackfillStopAtPageLimit(t *testing.T) {
 		})
 	}
 }
+
+func TestRecentReconcileFillsALongGap(t *testing.T) {
+	const missed, pageSize = 190, 30
+	var pages [][]*gmproto.Message
+	for i := missed; i >= 0; { // newest first; m0 is the stored boundary
+		var page []*gmproto.Message
+		for len(page) < pageSize && i >= 0 {
+			page = append(page, makeMsg(fmt.Sprintf("m%d", i), "c1", "text", int64(1000+i)))
+			i--
+		}
+		pages = append(pages, page)
+	}
+	a := newTestApp(t, &mockGMClient{
+		conversations: map[gmproto.ListConversationsRequest_Folder][][]*gmproto.Conversation{
+			gmproto.ListConversationsRequest_INBOX: {{makeConv("c1", "Alice")}},
+		},
+		messages: map[string][][]*gmproto.Message{"c1": pages},
+	})
+	if err := a.Store.UpsertMessage(&db.Message{MessageID: "m0", ConversationID: "c1", Body: "text", TimestampMS: 1000}); err != nil {
+		t.Fatal(err)
+	}
+	a.reconcileRecentConversations("listen_recovered")
+	msgs, err := a.Store.GetMessagesByConversation("c1", 1000)
+	if err != nil || len(msgs) != missed+1 {
+		t.Fatalf("stored %d messages (err %v), want %d", len(msgs), err, missed+1)
+	}
+}
+
+func TestStoreMessageAppliesTapback(t *testing.T) {
+	a := newTestApp(t, &mockGMClient{})
+	a.storeMessage(makeMsg("m1", "c1", "see you then", 1000))
+	for range 2 { // catch-up sees the same text again and again
+		a.storeMessage(makeMsg("m2", "c1", "Loved \u201csee you then\u201d", 2000))
+	}
+	msgs, err := a.Store.GetMessagesByConversation("c1", 10)
+	if err != nil || len(msgs) != 1 || !strings.Contains(msgs[0].Reactions, "\u2764") {
+		t.Fatalf("messages = %+v, err %v", msgs, err)
+	}
+}

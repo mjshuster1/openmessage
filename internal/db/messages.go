@@ -326,7 +326,7 @@ func (s *Store) searchMessagesFTS(query string, f SearchFilter) ([]*Message, err
 	}
 	args = append(args, f.Limit)
 
-	q := `SELECT m.` + messageColumns + `
+	q := `SELECT m.` + strings.ReplaceAll(messageColumns, ", ", ", m.") + `
 		FROM messages_fts f
 		JOIN messages m ON m.message_id = f.message_id
 		WHERE ` + strings.Join(conditions, " AND ") + `

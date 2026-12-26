@@ -61,6 +61,9 @@ func (w *Watcher) autoBlockDecision(rules Rules, e Entry) (string, string) {
 	if reason != "" {
 		return "", reason
 	}
+	if !w.contactsKnown() {
+		return "", "contacts not loaded yet: never auto-blocked"
+	}
 	if !w.reserveBlock(rules.maxBlocksPerDay()) {
 		return "", fmt.Sprintf("daily cap of %d reached", rules.maxBlocksPerDay())
 	}
@@ -85,6 +88,14 @@ func (w *Watcher) blockTarget(conversationID string) (string, string) {
 		return "", "saved contact"
 	}
 	return phone, ""
+}
+
+// contactsKnown reports whether any contacts are loaded. Without them a friend
+// looks like a stranger, so nothing may be blocked automatically.
+func (w *Watcher) contactsKnown() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return len(w.contacts) > 0
 }
 
 func (w *Watcher) runAutoBlock(rules Rules, e Entry, phone string) {

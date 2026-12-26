@@ -13,6 +13,11 @@ func TestIsEmptyStubMessage(t *testing.T) {
 		{"whitespace-only body", &Message{Body: "   ", Status: "INCOMING_COMPLETE"}, true},
 		{"auto-downloading placeholder", &Message{Body: "", Status: "INCOMING_AUTO_DOWNLOADING"}, false},
 		{"sending placeholder", &Message{Body: "", Status: "OUTGOING_SENDING"}, false},
+		{"not downloaded yet", &Message{Status: "INCOMING_YET_TO_MANUAL_DOWNLOAD"}, false},
+		{"download failed", &Message{Status: "INCOMING_DOWNLOAD_FAILED"}, false},
+		{"expired", &Message{Status: "INCOMING_EXPIRED_OR_NOT_AVAILABLE"}, false},
+		{"failed to decrypt", &Message{Status: "INCOMING_FAILED_TO_DECRYPT"}, false},
+		{"deleted by sender", &Message{Status: "INCOMING_DELETED"}, true},
 		{"has body", &Message{Body: "hey", Status: "INCOMING_COMPLETE"}, false},
 		{"has media", &Message{MediaID: "m1", Status: "INCOMING_COMPLETE"}, false},
 		{"has reactions", &Message{Reactions: `[{"emoji":"❤️","count":1}]`, Status: "INCOMING_COMPLETE"}, false},
@@ -58,6 +63,7 @@ func TestRepairEmptyStubMessages(t *testing.T) {
 
 	// c4: an auto-downloading placeholder — kept (content may still arrive).
 	seedConv("c4", 6000)
+	must(&Message{MessageID: "c4-failed", ConversationID: "c4", Body: "", TimestampMS: 5500, Status: "INCOMING_DOWNLOAD_FAILED"})
 	must(&Message{MessageID: "c4-ph", ConversationID: "c4", Body: "", TimestampMS: 6000, Status: "INCOMING_AUTO_DOWNLOADING"})
 
 	n, err := store.RepairEmptyStubMessages()

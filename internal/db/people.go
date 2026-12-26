@@ -177,7 +177,8 @@ func appendUniqueStr(list []string, v string) []string {
 }
 
 // dedupePersonMessages removes near-duplicate cross-platform messages (same body
-// + sender within 2s), keeping the first occurrence.
+// + sender within 2s in another conversation), keeping the first occurrence.
+// Repeats inside one conversation, and messages with no text, are kept.
 func dedupePersonMessages(msgs []*Message) []*Message {
 	if len(msgs) <= 1 {
 		return msgs
@@ -198,7 +199,7 @@ func dedupePersonMessages(msgs []*Message) []*Message {
 			if diff > 2000 {
 				break
 			}
-			if diff >= 0 && m.Body == prev.Body && m.IsFromMe == prev.IsFromMe {
+			if m.Body != "" && m.Body == prev.Body && m.IsFromMe == prev.IsFromMe && m.ConversationID != prev.ConversationID {
 				dup = true
 				break
 			}

@@ -29,6 +29,10 @@ func (f *fakeBlocker) fn(conv, phone, action string) error {
 	return f.err
 }
 
+// someContacts stands for a synced address book with none of the senders in it;
+// block mode does nothing until contacts are loaded.
+var someContacts = []*db.Contact{{ContactID: "x", Number: "+15557770000"}}
+
 func oneToOne(id, number string) *db.Conversation {
 	return &db.Conversation{ConversationID: id, Participants: `[{"number":"` + number + `"},{"number":"+15559990000","is_me":true}]`}
 }
@@ -61,7 +65,7 @@ func TestLogModeNeverCallsBlocker(t *testing.T) {
 }
 
 func TestBlockModeBlocksAndReports(t *testing.T) {
-	store := &fakeStore{convs: map[string]*db.Conversation{"c": oneToOne("c", "+15550001111")}}
+	store := &fakeStore{contacts: someContacts, convs: map[string]*db.Conversation{"c": oneToOne("c", "+15550001111")}}
 	w := newTestWatcher(t, store)
 	b := &fakeBlocker{}
 	w.SetBlocker(b.fn)
@@ -78,7 +82,7 @@ func TestBlockModeBlocksAndReports(t *testing.T) {
 }
 
 func TestBlockModeNoReport(t *testing.T) {
-	store := &fakeStore{convs: map[string]*db.Conversation{"c": oneToOne("c", "+15550001111")}}
+	store := &fakeStore{contacts: someContacts, convs: map[string]*db.Conversation{"c": oneToOne("c", "+15550001111")}}
 	w := newTestWatcher(t, store)
 	b := &fakeBlocker{}
 	w.SetBlocker(b.fn)
@@ -127,7 +131,7 @@ func TestBlockModeSkips(t *testing.T) {
 }
 
 func TestBlockModeShortCodeAllowed(t *testing.T) {
-	store := &fakeStore{convs: map[string]*db.Conversation{"c": oneToOne("c", "88022")}}
+	store := &fakeStore{contacts: someContacts, convs: map[string]*db.Conversation{"c": oneToOne("c", "88022")}}
 	w := newTestWatcher(t, store)
 	b := &fakeBlocker{}
 	w.SetBlocker(b.fn)
@@ -140,7 +144,7 @@ func TestBlockModeShortCodeAllowed(t *testing.T) {
 }
 
 func TestDailyCapCountsFromLogAndReleasesOnFailure(t *testing.T) {
-	store := &fakeStore{convs: map[string]*db.Conversation{
+	store := &fakeStore{contacts: someContacts, convs: map[string]*db.Conversation{
 		"a": oneToOne("a", "+15550000001"),
 		"b": oneToOne("b", "+15550000002"),
 		"c": oneToOne("c", "+15550000003"),
@@ -288,5 +292,28 @@ func TestHTTPEndpointAuth(t *testing.T) {
 	w.WrapHTTP(next, "").ServeHTTP(rec, r)
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Errorf("no token configured = %d", rec.Code)
+	}
+}
+
+func TestBlockModeNeedsContacts(t *testing.T) {
+	for name, store := range map[string]*fakeStore{
+		"empty address book":  {},
+		"contacts unreadable": {contactsErr: errors.New("locked")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store.convs = map[string]*db.Conversation{"c": oneToOne("c", "+15550001111")}
+			w := newTestWatcher(t, store)
+			b := &fakeBlocker{}
+			w.SetBlocker(b.fn)
+			writeRules(t, w, `{"mode":"block"}`)
+			w.Check(spamMsg("m", "c", "+15550001111"))
+			w.Wait()
+			if len(b.calls) != 0 {
+				t.Fatalf("blocked with no contacts loaded: %+v", b.calls)
+			}
+			if e := readEntries(t, w); len(e) != 1 || e[0].Action != "logged" {
+				t.Fatalf("entries = %+v", e)
+			}
+		})
 	}
 }

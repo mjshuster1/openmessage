@@ -408,10 +408,10 @@ func (h *EventHandler) handleAuthRefresh() {
 	if h.Client == nil || h.SessionPath == "" {
 		return
 	}
-	authData := h.Client.GM.AuthData
-	authData.CookiesLock.RLock()
+	// SessionData takes CookiesLock itself (AuthData.MarshalJSON). Never hold it
+	// here too: a cookie update arriving between two nested read locks deadlocks
+	// every later Google request.
 	sessionData, err := h.Client.SessionData()
-	authData.CookiesLock.RUnlock()
 	if err != nil {
 		h.Logger.Error().Err(err).Msg("Failed to get session data for save")
 		return
@@ -454,20 +454,20 @@ func (h *EventHandler) maybePersistRotatedCookies() {
 	authData := h.Client.GM.AuthData
 	authData.CookiesLock.RLock()
 	cookiesJSON, err := json.Marshal(authData.Cookies)
+	authData.CookiesLock.RUnlock()
 	if err != nil {
 		// Keeps the full interval on purpose: a marshal failure is deterministic
 		// for these cookies, so an early retry only repeats it.
-		authData.CookiesLock.RUnlock()
 		h.Logger.Warn().Err(err).Msg("Failed to marshal rotated Google cookies")
 		return
 	}
 	cookieHash := sha256.Sum256(cookiesJSON)
 	if cookieHash == h.lastCookieHash {
-		authData.CookiesLock.RUnlock()
 		return
 	}
+	// Not under CookiesLock: see handleAuthRefresh. If a cookie rotates in
+	// between, the file gets the newer one and the next save writes it again.
 	sessionData, err := h.Client.SessionData()
-	authData.CookiesLock.RUnlock()
 	if err != nil {
 		h.nextCookieSaveAt = retryAt
 		h.Logger.Warn().Err(err).Msg("Failed to get session data for rotated cookie save")

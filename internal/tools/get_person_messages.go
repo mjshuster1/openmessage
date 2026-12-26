@@ -40,8 +40,7 @@ func getPersonMessagesHandler(a *app.App, configured ...Options) server.ToolHand
 		nameLower := strings.ToLower(name)
 		var matchingConvIDs []string
 		for _, c := range allConvs {
-			if strings.Contains(strings.ToLower(c.Name), nameLower) ||
-				strings.Contains(strings.ToLower(c.Participants), nameLower) {
+			if conversationMentions(c, nameLower) {
 				matchingConvIDs = append(matchingConvIDs, c.ConversationID)
 			}
 		}

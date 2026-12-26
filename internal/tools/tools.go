@@ -186,6 +186,35 @@ func clampLimit(n, max int) int {
 	return n
 }
 
+// limitArg is intArg with a floor of 1: SQLite reads a negative LIMIT as no
+// limit, so -1 would return the whole history.
+func limitArg(args map[string]any, defaultVal int) int {
+	return max(intArg(args, "limit", defaultVal), 1)
+}
+
+// conversationMentions reports whether a lowercase name or number appears in
+// the conversation's title or in a participant's name or number. It reads the
+// participants' values, not their raw JSON, whose keys ("name", "number",
+// "is_me") would match almost anyone.
+func conversationMentions(c *db.Conversation, queryLower string) bool {
+	if strings.Contains(strings.ToLower(c.Name), queryLower) {
+		return true
+	}
+	var participants []struct {
+		Name   string `json:"name"`
+		Number string `json:"number"`
+	}
+	if err := json.Unmarshal([]byte(c.Participants), &participants); err != nil {
+		return false
+	}
+	for _, p := range participants {
+		if strings.Contains(strings.ToLower(p.Name), queryLower) || strings.Contains(strings.ToLower(p.Number), queryLower) {
+			return true
+		}
+	}
+	return false
+}
+
 // personReadLimit bounds an agent-supplied limit. On the v2 store it caps at
 // max because the batch path fans out per matching conversation. The legacy
 // single-query path keeps the caller's value above a floor of 1: SQLite reads
@@ -331,6 +360,14 @@ func formatMessageBody(body, mediaID, mimeType, messageID, transcript string) st
 // formatMessageDisplay is formatMessageBody for a message read from the
 // store, marking an attachment this app has no copy of.
 func formatMessageDisplay(m *db.Message) string {
+	if m.Body == "" && m.MediaID == "" && m.Transcript == "" {
+		status := strings.ToUpper(m.Status)
+		for _, marker := range []string{"DOWNLOAD", "EXPIRED", "DECRYPT"} {
+			if strings.HasPrefix(status, "INCOMING_") && strings.Contains(status, marker) {
+				return "[a message arrived, but the phone has not received its content; check the phone]"
+			}
+		}
+	}
 	return formatMessageBodyWithMedia(m.Body, m.MediaID, m.MimeType, m.MessageID, m.Transcript, m.MediaUnavailable)
 }
 
