@@ -162,6 +162,7 @@ type App struct {
 	BackfillProgress          BackfillProgress
 	backfillRunning           atomic.Bool
 	reconcileRunning          atomic.Bool
+	reconcileGap              reconcileGap
 	avatarSyncMu              sync.Mutex
 	avatarSyncOnce            sync.Once
 	avatarSyncWG              sync.WaitGroup
@@ -349,6 +350,9 @@ func (a *App) FlagGoogleNeedsRepair() {
 // currently answering Google Messages requests. This is distinct from
 // NeedsRepair: a non-responding phone may simply be off or offline.
 func (a *App) RecordGooglePhoneResponding(responding bool) {
+	if !responding {
+		a.noteGoogleGap()
+	}
 	a.googlePhoneResponding.Store(responding)
 	a.googlePhoneRespondingSeen.Store(true)
 }
@@ -779,12 +783,10 @@ func (a *App) StartDeepBackfill() bool {
 	return true
 }
 
+// StartRecentReconcile fetches what the recent threads missed. It reports false
+// when it has to wait for a running reconcile or backfill first.
 func (a *App) StartRecentReconcile(reason string) bool {
-	if a.backfillRunning.Load() || !a.reconcileRunning.CompareAndSwap(false, true) {
-		return false
-	}
-	go a.reconcileRecentConversations(reason)
-	return true
+	return a.startReconcile(reason, false)
 }
 
 var pendingMediaRefreshSchedule = []time.Duration{
@@ -955,6 +957,7 @@ func (a *App) beginBackfill() bool {
 
 func (a *App) endBackfill() {
 	a.backfillRunning.Store(false)
+	a.runQueuedReconcile()
 }
 
 func (a *App) emitConversationsChange() {
@@ -995,6 +998,7 @@ func (a *App) GetBackfillProgress() BackfillSnapshot {
 }
 
 func (a *App) Close() {
+	a.stopReconcileRetries()
 	a.StopGoogleAvatarSync()
 	if cli := a.GetClient(); cli != nil {
 		cli.GM.Disconnect()

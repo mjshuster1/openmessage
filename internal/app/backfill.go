@@ -757,12 +757,19 @@ func (a *App) BackfillConversationByPhone(phone string) error {
 }
 
 func (a *App) reconcileRecentConversations(reason string) {
-	defer a.reconcileRunning.Store(false)
+	sinceMS, seq := a.googleGapSince()
+	complete := false
+	defer func() { a.finishReconcile(reason, complete, seq) }()
+	complete = a.runRecentReconcile(reason, sinceMS)
+}
 
+// runRecentReconcile reports whether it covered every listed thread down to its
+// newest stored text, and down to sinceMS (where the gap began) when that is set.
+func (a *App) runRecentReconcile(reason string, sinceMS int64) (complete bool) {
 	catchUp := a.beginGoogleCatchUp("reconcile_" + reason)
 	if catchUp == nil {
 		a.Logger.Warn().Str("reason", reason).Msg("Skipping recent reconcile because client is not connected")
-		return
+		return false
 	}
 	defer catchUp.finish()
 
@@ -777,51 +784,59 @@ func (a *App) reconcileRecentConversations(reason string) {
 	if err != nil {
 		if a.HandleGoogleAuthExpiredError(err) {
 			a.Logger.Warn().Err(err).Str("reason", reason).Msg("Recent reconcile aborted because Google auth expired")
-			return
+			return false
 		}
 		a.Logger.Warn().Err(err).Str("reason", reason).Msg("Recent reconcile: list conversations failed")
-		return
+		return false
 	}
 
 	convos := resp.GetConversations()
 	if len(convos) == 0 {
-		return
+		return sinceMS == 0 // texts are stored, so an empty list is no answer
 	}
 
+	complete = true
 	var changed bool
 	for _, conv := range convos {
 		if !catchUp.stillCurrent() {
 			a.Logger.Warn().Str("reason", reason).Msg("Recent reconcile aborted because client changed or disconnected")
-			return
+			return false
 		}
 
 		if err := catchUp.storeConversation(conv); err != nil {
 			a.Logger.Warn().Err(err).Str("conv_id", conv.GetConversationID()).Msg("Recent reconcile: store conversation failed")
+			complete = false
 		} else {
 			changed = true
 		}
 
-		storedMessages, aborted := a.reconcileRecentConversationMessages(catchUp, conv)
+		storedMessages, covered, aborted := a.reconcileRecentConversationMessages(catchUp, conv, sinceMS)
 		if aborted {
 			a.Logger.Warn().Str("reason", reason).Str("conv_id", conv.GetConversationID()).Msg("Recent reconcile aborted while fetching messages")
-			return
+			return false
 		}
 		if storedMessages {
 			changed = true
 		}
+		complete = complete && covered
 	}
 
 	if changed {
 		a.emitConversationsChange()
 		a.emitMessagesChange("")
 	}
+	return complete
 }
 
-func (a *App) reconcileRecentConversationMessages(catchUp *googleCatchUp, conv *gmproto.Conversation) (bool, bool) {
+// reconcileRecentConversationMessages reports whether it stored anything,
+// whether it reached the boundary, and whether the whole reconcile must stop.
+func (a *App) reconcileRecentConversationMessages(catchUp *googleCatchUp, conv *gmproto.Conversation, sinceMS int64) (stored, covered, aborted bool) {
+	covered = true
 	convID := conv.GetConversationID()
 	localLatest, err := a.Store.GetMessagesByConversation(convID, 1)
 	if err != nil {
 		a.Logger.Warn().Err(err).Str("conv_id", convID).Msg("Recent reconcile: read local boundary failed")
+		covered = false
 	}
 
 	var (
@@ -832,6 +847,10 @@ func (a *App) reconcileRecentConversationMessages(catchUp *googleCatchUp, conv *
 	if len(localLatest) > 0 {
 		localLatestTS = localLatest[0].TimestampMS
 		localLatestID = localLatest[0].MessageID
+	}
+	if sinceMS > 0 && (localLatestTS == 0 || localLatestTS > sinceMS) {
+		// Newer texts arrived live after the gap began; look below them.
+		localLatestTS, localLatestID = sinceMS, ""
 	}
 
 	// Fetch every page down to the newest stored message before storing any,
@@ -850,17 +869,18 @@ func (a *App) reconcileRecentConversationMessages(catchUp *googleCatchUp, conv *
 		}
 		if !catchUp.stillCurrent() {
 			// Nothing stored: the next reconcile starts from the same boundary.
-			return false, true
+			return false, false, true
 		}
 
 		msgResp, err := catchUp.gm.FetchMessages(convID, recentReconcileMessageLimit, cursor)
 		if err != nil {
 			if a.HandleGoogleAuthExpiredError(err) {
-				return false, true
+				return false, false, true
 			}
 			// Store what was fetched, as before: a page the phone keeps
 			// failing would otherwise keep every newer message out too.
 			a.Logger.Warn().Err(err).Str("conv_id", convID).Int("page", page).Msg("Recent reconcile: fetch messages failed")
+			covered = false
 			break
 		}
 
@@ -903,12 +923,12 @@ func (a *App) reconcileRecentConversationMessages(catchUp *googleCatchUp, conv *
 	}
 
 	if len(fetched) == 0 {
-		return false, false
+		return false, covered, false
 	}
 	for _, msg := range oldestFirst(fetched) {
 		catchUp.storeMessage(convID, conv, msg)
 	}
-	return true, false
+	return true, covered && !catchUp.closed, catchUp.closed
 }
 
 func (a *App) refreshPendingMediaMessageWithSchedule(convID, messageID string, schedule []time.Duration) {

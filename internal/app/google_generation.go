@@ -30,6 +30,7 @@ func (a *App) BeginGoogleGeneration(cli *client.Client) *GoogleGeneration {
 // so no catch-up can capture the new client without it. Catch-ups that fetch
 // with this client hand what they fetch to history.
 func (a *App) BeginGoogleGenerationWithHistory(cli *client.Client, history GoogleHistoryIngress) *GoogleGeneration {
+	a.noteGoogleGap() // before anything live can arrive on the new connection
 	generation := &GoogleGeneration{app: a, Client: cli, history: history}
 	generation.Handler = &client.EventHandler{
 		Store:       a.Store,
