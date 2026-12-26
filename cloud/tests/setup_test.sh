@@ -376,7 +376,7 @@ out=$("$C/doctor.sh" --add-client mike --status-url 'https://om-mike.x.workers.d
 has "adds the client" "Added mike" "$out"
 has "fleet line" "$(printf 'mike\tom-mike\tus-east1-b\tunknown\thttps://om-mike.x.workers.dev/mcp')" "$(cat "$H/.config/openmessage/fleet.tsv")"
 has "marked handed back" "mike" "$(cat "$H/.config/openmessage/handed-back")"
-[ "$(stat -f %Lp "$H/.config/openmessage/status-mike.url" 2>/dev/null || stat -c %a "$H/.config/openmessage/status-mike.url")" = 600 ] && ok "link file is private" || no "link file is private"
+[ "$(stat -c %a "$H/.config/openmessage/status-mike.url" 2>/dev/null || stat -f %Lp "$H/.config/openmessage/status-mike.url")" = 600 ] && ok "link file is private" || no "link file is private"
 "$C/doctor.sh" --add-client mike --status-url 'https://om-mike.x.workers.dev/status?key=abc123' >/dev/null 2>&1
 [ "$(grep -c '^mike' "$H/.config/openmessage/fleet.tsv")" = 1 ] && ok "adding twice leaves one line" || no "adding twice leaves one line"
 out=$("$C/doctor.sh" --add-client mike --status-url 'http://evil/status?key=a;rm' 2>&1); rc=$?

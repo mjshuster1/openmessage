@@ -13,9 +13,9 @@ HELPER_ENTITLEMENTS="$SCRIPT_DIR/OpenMessageHelper.entitlements"
 # ── Notarization config ──
 # Set these env vars to enable code signing + notarization:
 #   DEVELOPER_ID   - e.g. "Developer ID Application: Max Ghenis (TEAMID)"
-#   APPLE_ID       - e.g. "mghenis@gmail.com"
-#   APPLE_TEAM_ID  - e.g. "ABC123XYZ"
-#   APP_PASSWORD    - app-specific password from appleid.apple.com
+#   AC_USERNAME    - the Apple ID email
+#   AC_TEAM_ID     - e.g. "ABC123XYZ"
+#   AC_PASSWORD    - app-specific password from appleid.apple.com
 SIGN_IDENTITY="${DEVELOPER_ID:-}"
 
 # ── Bundle identity: dev builds must never shadow the installed app ──

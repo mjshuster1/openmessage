@@ -86,13 +86,13 @@ never in this repository, because they hold phone numbers and message text:
 
 ### Prerequisites
 
-- **Go 1.22+** ([install](https://go.dev/dl/))
+- **Go 1.26+** ([install](https://go.dev/dl/))
 - **Google Messages** on your Android phone
 
 ### 1. Clone and build
 
 ```bash
-git clone https://github.com/MaxGhenis/openmessage.git
+git clone https://github.com/mjshuster1/openmessage.git
 cd openmessage
 go build -o openmessage .
 ```
@@ -139,7 +139,7 @@ MCP transports require an explicit opt-in:
 
 #### The control token
 
-The server answers `/api/*` and `/mcp*` only to requests that carry its control token, and refuses everything else with `401`. That stops another program, or a web page you visit, from reading or sending your messages through it. The token is a random value the server writes to `control.token` in its data directory (readable only by you) on first start. On this fork the refusal is off by default: a request without the token is served and logged, until you start the server with `OPENMESSAGES_CONTROL_AUTH=enforce`.
+The server can answer `/api/*` and `/mcp*` only to requests that carry its control token, and refuse everything else with `401`. That stops another program, or a web page you visit, from reading or sending your messages through it. The token is a random value the server writes to `control.token` in its data directory (readable only by you) on first start. On this fork the refusal is off by default: a request without the token is served and logged, until you start the server with `OPENMESSAGES_CONTROL_AUTH=enforce`.
 
 - **Web UI:** `serve` prints a single-use link (`…/auth/bootstrap?t=…`) when it starts. Open it once and the browser keeps a cookie. A browser without the cookie shows a form where you can paste the contents of `control.token` instead.
 - **macOS app:** handles the token itself.
@@ -228,7 +228,7 @@ To let a client connect over HTTP, start OpenMessage with `--mcp-sse` (or `--web
 | `send_message` | Send a direct text by platform. Defaults to SMS/RCS and also supports direct WhatsApp/Signal recipients |
 | `send_to_conversation` | Send a text reply directly to an existing conversation ID |
 | `send_media_to_conversation` | Send a local file attachment to an existing conversation ID |
-| `send_group_message` | Send to a group conversation by conversation ID |
+| `send_group_message` | Send to a group by its members' phone numbers |
 | `react_to_message` | Add, remove, or switch a reaction on an existing message |
 | `set_message_transcript` | Save or update a transcript for an audio/media message (not on a v2-primary install, whose v2 store keeps no transcripts) |
 | `list_conversations` | List recent conversations |
@@ -244,7 +244,7 @@ To let a client connect over HTTP, start OpenMessage with `--mcp-sse` (or `--web
 | `person_stats` | Summarize a person's cross-route activity |
 | `generate_story` | Generate a narrative summary for one conversation |
 | `generate_person_story` | Generate a narrative summary for a person across routes |
-| `generate_viz` | Generate a local HTML visualization from a conversation |
+| `generate_viz` | Generate a local HTML visualization of the messages with a person |
 | `render_story` | Render a story/viz HTML artifact with optional local photos |
 
 ## MCP examples
@@ -284,7 +284,7 @@ The repo also includes a native Swift wrapper around the same local backend:
 - contact photos
 - the same Google Messages, WhatsApp, and Signal pairing/runtime model as the web UI
 
-The macOS app target lives under `OpenMessage/`.
+The macOS app lives under `macos/OpenMessage/`.
 
 ## Configuration
 
@@ -293,6 +293,8 @@ The macOS app target lives under `OpenMessage/`.
 | `OPENMESSAGES_DATA_DIR` | `~/.local/share/openmessage` | Data directory (DB + session) |
 | `OPENMESSAGES_LOG_LEVEL` | `info` | Log level (debug/info/warn/error/trace) |
 | `OPENMESSAGES_PORT` | `7007` | Web UI port |
+| `OPENMESSAGES_CONTROL_AUTH` | accept and log | Set to `enforce` to refuse API and MCP requests without the control token with `401` |
+| `OPENMESSAGES_MCP_SHOW_CODES` | unset (off) | Set to `1` to stop hiding one-time codes in `--mcp-read-only` results |
 | `OPENMESSAGES_HOST` | `127.0.0.1` | Host/interface to bind the local web server to |
 | `OPENMESSAGES_MY_NAME` | system user name | Display name for outgoing imported iMessage/WhatsApp messages |
 | `OPENMESSAGES_STARTUP_BACKFILL` | `auto` | Startup history sync mode: `auto`, `shallow`, `deep`, or `off` |
@@ -307,7 +309,7 @@ The macOS app target lives under `OpenMessage/`.
 | `OPENMESSAGES_ALLOW_ANY_EXPORT_PATH` | unset (off) | Set to `1`/`true`/`yes`/`on` to allow viz/story tools to read photos from, or write HTML to, arbitrary local paths. |
 | `OPENMESSAGE_TELEMETRY` | unset (off) | Set to `1` to send one anonymous heartbeat per launch (max one per 24h). Reports only: random install ID, version, OS/arch, and which platforms are paired (Google Messages / WhatsApp / Signal). No message content, no contact info, no IP-based identity. See `internal/telemetry/`. |
 
-`OPENMESSAGES_HOST` defaults to localhost for safety. Every API and MCP request needs the control token on any interface, and the web UI only works when reached through a loopback address, so to use it from another machine forward a port over SSH rather than binding to the network. The Docker Compose file publishes the port on the host's loopback only for the same reason.
+`OPENMESSAGES_HOST` defaults to localhost for safety. With `OPENMESSAGES_CONTROL_AUTH=enforce` every API and MCP request needs the control token on any interface (off by default on this fork, see [The control token](#the-control-token)), and the web UI only works when reached through a loopback address, so to use it from another machine forward a port over SSH rather than binding to the network. The Docker Compose file publishes the port on the host's loopback only for the same reason.
 
 ### GIF picker setup
 

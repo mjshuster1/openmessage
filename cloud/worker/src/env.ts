@@ -5,7 +5,7 @@ export interface Env {
   OAUTH_KV: KVNamespace;
   /** Injected by OAuthProvider into the env its handlers receive. */
   OAUTH_PROVIDER: OAuthHelpers;
-  /** Workers VPC Service: Cloudflare Tunnel to OpenMessage on the Mac (127.0.0.1:7007). */
+  /** Workers VPC Service: Cloudflare Tunnel to OpenMessage on the VM (127.0.0.1:7007). */
   ORIGIN: Fetcher;
   // Vars (wrangler.toml)
   PUBLIC_URL: string;
