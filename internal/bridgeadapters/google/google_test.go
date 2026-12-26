@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -94,6 +95,24 @@ func TestEventFailureClassification(t *testing.T) {
 			terminal: false,
 		},
 		{
+			name:      "first ping answered 404 means the pairing is gone",
+			event:     &events.PingFailed{ErrorCount: 1, Error: fmt.Errorf("ping: %w", events.ErrRequestedEntityNotFound)},
+			terminal:  true,
+			wantClass: bridge.FailureReauthRequired,
+		},
+		{
+			name:      "listen answered 404 means the pairing is gone",
+			event:     &events.ListenFatalError{Error: fmt.Errorf("refresh: %w", events.ErrRequestedEntityNotFound)},
+			terminal:  true,
+			wantClass: bridge.FailureReauthRequired,
+		},
+		{
+			name:      "unpaired on the phone",
+			event:     &gmproto.RevokePairData{},
+			terminal:  true,
+			wantClass: bridge.FailureReauthRequired,
+		},
+		{
 			name:     "phone offline is not credential failure",
 			event:    &events.PhoneNotResponding{},
 			terminal: false,
@@ -110,6 +129,13 @@ func TestEventFailureClassification(t *testing.T) {
 				t.Fatalf("class = %q, want %q", failure.Class, test.wantClass)
 			}
 		})
+	}
+}
+
+func TestNotFoundOnOneSendIsNotADeadPairing(t *testing.T) {
+	a := New("google-primary", nil, nil)
+	if got := a.classifyTransportError(events.ErrRequestedEntityNotFound, "send_text", "x").Class; got != bridge.FailureTransient {
+		t.Fatalf("class = %q, want %q", got, bridge.FailureTransient)
 	}
 }
 

@@ -26,6 +26,9 @@ func (s *Store) UpsertMessage(m *Message) error {
 	}
 	defer tx.Rollback()
 
+	if err := s.archiveReusedMessageTx(tx, m); err != nil {
+		return err
+	}
 	if err := upsertMessageTx(tx, m); err != nil {
 		return err
 	}

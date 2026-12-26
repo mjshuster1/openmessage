@@ -319,8 +319,13 @@ once ConversationEvents arrived they overwrote the colliding row's title and
 roster ("United Airlines" became "Miro"). The legacy `messages.db` took the
 same writes through its own path.
 
-The projector now treats participant identity as the authority for Google
-frames: an inbound message whose sender is not the bound direct thread's peer
+The legacy store keeps both sides since 2026-12-26 (`internal/db/idreuse.go`):
+a text or thread whose ID now belongs to something else moves to
+`prev-<id>-<time>` before the new one is stored. Re-served history can still
+appear twice there.
+
+In the v2 store, the projector treats participant identity as the authority for
+Google frames: an inbound message whose sender is not the bound direct thread's peer
 moves the id to the sender's thread (minting one if needed); a
 ConversationEvent whose roster contradicts the bound row re-binds by roster;
 re-delivered content (same direction, sender, millisecond, body) is skipped.
@@ -1852,7 +1857,7 @@ Always Allow persists it.
 **Current contract (rebased onto `v0.2611.0`):** `go.mod` requires
 `go.mau.fi/mautrix-gmessages v0.2611.0` and replaces it with
 `github.com/MaxGhenis/gmessages` commit
-[`9c778cf24298`](https://github.com/MaxGhenis/gmessages/commit/9c778cf242982a5abad9035ec99f2eabd346005e)
+[`c3d7347e53fa`](https://github.com/MaxGhenis/gmessages/commit/c3d7347e53fa27bcf4e0b6e23b3d9ec8985f8b77)
 on branch `v0.2611-openmessage`, based on upstream `mautrix/gmessages`
 `v0.2611.0` ([`3c3a87849d0a`](https://github.com/mautrix/gmessages/commit/3c3a87849d0a1bebc415493927be0314ec7e245b),
 also pushed as tag `v0.2611.0` on `MaxGhenis/gmessages` so Go's module fetcher
@@ -1862,7 +1867,9 @@ historical `ListConversationsWithCursor` patch (now upstream via
 `ListConversations(ctx, *ListConversationsRequest)`), and builds on upstream's
 hard timeout, disconnect waiter cancellation, and context-first API.
 
-The fork carries **five linear commits** over `v0.2611.0`:
+The fork carries **eight linear commits** over `v0.2611.0`. After the five below:
+a 401 fails fast only for relay calls, `GaiaLoggedOut` is raised before its ack is
+sent, and the event handler is safe to replace.
 
 1. `libgm: don't complete data requests with payload-less frames`. A read
    (list/get conversations, messages, contacts, thumbnails, full-size images)

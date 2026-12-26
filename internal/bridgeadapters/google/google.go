@@ -358,6 +358,21 @@ func (a *Adapter) classifyTransportError(err error, operation, fingerprint strin
 			Cause:       err,
 		}
 	}
+	// "Requested entity was not found" on the connection itself means Google no
+	// longer knows this pairing (libgm stops listening on it, and its own bridge
+	// signs the user out), so retrying can't help. On a single send or download
+	// it may only mean that item is gone.
+	switch operation {
+	case "connect", "listen", "ping":
+		if errors.Is(err, events.ErrRequestedEntityNotFound) {
+			return bridge.OpError{
+				Class:       bridge.FailureReauthRequired,
+				Operation:   operation,
+				Fingerprint: "google_pairing_not_found",
+				Cause:       err,
+			}
+		}
+	}
 	return bridge.OpError{
 		Class:       bridge.FailureTransient,
 		Operation:   operation,
@@ -795,6 +810,13 @@ func (r *run) classifyEvent(evt any) (bridge.OpError, bool) {
 			Fingerprint: "google_gaia_logged_out",
 			Cause:       errors.New("Google account logged out server-side"),
 		}, true
+	case *gmproto.RevokePairData:
+		return bridge.OpError{
+			Class:       bridge.FailureReauthRequired,
+			Operation:   "listen",
+			Fingerprint: "google_pairing_revoked",
+			Cause:       errors.New("Google Messages was unpaired on the phone"),
+		}, true
 	case *events.PingFailed:
 		// A ping (or set-active-session) rejected with HTTP 401 means Google
 		// no longer accepts the session cookies. That is one answer, not a
@@ -803,6 +825,9 @@ func (r *run) classifyEvent(evt any) (bridge.OpError, bool) {
 		// only to learn the same thing from the new generation's long poll.
 		if app.IsGoogleAuthExpiredError(event.Error) {
 			return r.adapter.classifyTransportError(event.Error, "ping", "google_ping_auth_expired"), true
+		}
+		if errors.Is(event.Error, events.ErrRequestedEntityNotFound) {
+			return r.adapter.classifyTransportError(event.Error, "ping", "google_ping_failed"), true
 		}
 		if event.ErrorCount >= 3 {
 			return bridge.OpError{

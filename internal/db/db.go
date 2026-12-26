@@ -11,6 +11,7 @@ import (
 type Store struct {
 	db         *sql.DB
 	ftsEnabled bool
+	retry      saveRetrier
 }
 
 type Conversation struct {
@@ -145,6 +146,7 @@ func New(dsn string) (*Store, error) {
 }
 
 func (s *Store) Close() error {
+	s.closeSaves()
 	return s.db.Close()
 }
 

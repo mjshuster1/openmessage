@@ -485,6 +485,9 @@ func maybeNotificationModeArg(hasMode bool, mode string) string {
 // Live-transport handlers that compute unread deltas themselves (WhatsApp,
 // Signal) should keep using UpsertConversation directly.
 func (s *Store) ApplyConversationSnapshot(c *Conversation) error {
+	if err := s.archiveReusedConversation(c); err != nil {
+		return err
+	}
 	existing, err := s.GetConversation(c.ConversationID)
 	if err == nil && existing != nil {
 		snapshotTS := c.LastMessageTS

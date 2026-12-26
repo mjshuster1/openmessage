@@ -208,8 +208,8 @@ func (h *EventHandler) handleMessage(evt *libgm.WrappedMessage) {
 		return
 	}
 
-	if err := h.Store.UpsertMessage(dbMsg); err != nil {
-		h.Logger.Error().Err(err).Str("msg_id", dbMsg.MessageID).Msg("Failed to store message")
+	if err := h.Store.SaveMessage(dbMsg); err != nil {
+		h.Logger.Error().Err(err).Str("msg_id", dbMsg.MessageID).Msg("Failed to store message; retrying in the background")
 		return
 	}
 	// Only real content advances inbox recency. A contentless stub (e.g. an
