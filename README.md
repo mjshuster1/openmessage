@@ -354,6 +354,8 @@ If you launch OpenMessage from the macOS app, launchd, systemd, or another super
 - GIF and link-preview proxies validate remote URLs, cap downloads, and keep provider fetches inside the local backend
 - Auth tokens auto-refresh and persist to `session.json`; expired Google cookies can be refreshed by an optional script or surfaced as a guided re-pair flow
 
+`handoffs/` holds notes one Claude session leaves for the next; a session deletes its file once the work is picked up.
+
 ## Development
 
 ```bash
