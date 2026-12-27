@@ -28,9 +28,10 @@ to be shown them before a release.
    connected, then have Matt open Messages for web on another computer: the
    warning should show, then the take-back after about 5 minutes, then the
    catch-up. Do this before client servers update.
-2. **Client setups** (not started): rerunning a half-failed `cloud/deploy.sh`
-   never installs the tunnel; `teardown.sh` leaves the alert policies and
-   uptime check; client-owned setups get operator wording in alert emails.
+2. **Client setups: fixed, simulated only** (`cloud/tests/setup_test.sh`, 151).
+   Watch the next real `deploy.sh` and `teardown.sh`. The email wording
+   (`om-alert.sh`, `om-update.sh`, `om-pair-helper.py`) reaches existing
+   servers with the next `-vmN` release.
 3. **Smaller**: the viz monthly chart repeats the yearly total every month
    (`buildMonthlyChartData`) and can leave out photos (`distributePhotos`);
    WhatsApp text imports misread some dates; re-served history can appear twice
@@ -66,7 +67,7 @@ to be shown them before a release.
 
 ```bash
 go vet ./... && go test ./...
-bash cloud/tests/setup_test.sh                 # 113 passed
+bash cloud/tests/setup_test.sh                 # 151 passed
 python3 -m unittest discover -s cloud/vm/tests
 gh api repos/mjshuster1/openmessage/releases/latest --jq .tag_name
 ```

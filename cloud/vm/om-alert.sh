@@ -16,7 +16,9 @@
 #   ALERT_RECONNECT_URL=https://…/reconnect
 #                                  optional; the client's Reconnect page. When
 #                                  set, a "needs reconnecting" notice says to
-#                                  open it (the client can do it themselves)
+#                                  open it (the client can do it themselves),
+#                                  and no notice uses operator wording, since
+#                                  the client gets these emails too
 # No config file, no alerts. Notifications carry status only, never message
 # text. A park (blocked, or needs pairing) alerts at once because it won't
 # recover by itself; a plain disconnect waits ALERT_AFTER_MIN.
@@ -45,6 +47,7 @@ else
 fi
 if [ -n "${ALERT_RECONNECT_URL:-}" ]; then
   FIX_PARKED="It won't fix itself. To reconnect, open $ALERT_RECONNECT_URL on a computer with Google Chrome, with the phone nearby (about 5 minutes)."
+  FIX_DOWN="It usually recovers on its own, and you'll get another notice when it does. If it's still down in an hour, open $ALERT_RECONNECT_URL to restart or reconnect it."
 fi
 
 sample=$(tail -n 1 "$LOG" 2>/dev/null || true)

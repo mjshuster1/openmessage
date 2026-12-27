@@ -193,6 +193,148 @@ has "deletes the Reconnect service" "vpc service delete 33333333-3333-3333-3333-
 has "deletes the tunnel" "tunnel delete 11111111-1111-1111-1111-111111111111" "$calls"
 done_sandbox
 
+# create-vm.sh against a VM in the state $1 (none, installed, missing,
+# unreachable); its tunnel runs once $HOME/tunnel-up exists.
+vm_sandbox() {
+  sandbox; cp "$SRC/vm/create-vm.sh" "$SRC/vm/startup.sh" "$C/vm/"
+  echo "$1" > "$H/vm-state"
+  cat > "$B/gcloud" <<'EOF'
+#!/usr/bin/env bash
+echo "gcloud $*" >> "$STUB_LOG"
+state() { cat "$HOME/vm-state"; }
+case "$*" in
+  *"instances describe"*) [ "$(state)" != none ] && echo om-mike ;;
+  *"instances create"*) echo installed > "$HOME/vm-state" ;;
+  *get-serial-port-output*) printf 'om-startup: installed o/r@v1-vm5\nom-startup: done\n' ;;
+  *google_metadata_script_runner*) [ "${INSTALL_FAILS:-no}" = yes ] || echo installed > "$HOME/vm-state"; echo 'x: om-startup: tried' ;;
+  *openmessage-release*) [ "$(state)" != unreachable ] || exit 255; state ;;
+  *"service install"*) cat > "$HOME/token"; echo tunnel-install >> "$STUB_LOG"; [ "${TUNNEL_FAILS:-no}" = no ] || exit 255; touch "$HOME/tunnel-up"; echo 'cloudflared: active' ;;
+  *"is-active cloudflared"*) if [ -e "$HOME/tunnel-up" ]; then echo active; else echo inactive; fi ;;
+  *om-origin.socket*) echo port-setup >> "$STUB_LOG" ;;
+esac
+EOF
+  cat > "$B/curl" <<'EOF'
+#!/usr/bin/env bash
+case "$*" in
+  *api.github.com*) echo '"tag_name": "v1-vm5"' ;;
+  *cfd_tunnel*) [ "${NO_TOKEN:-no}" = yes ] || echo '{"success":true,"result":"secret-token"}' ;;
+esac
+EOF
+}
+create=(--name om-mike --zone us-east1-b --project p-1 --tunnel om-mike --timezone America/New_York --origin-port 7101)
+rc_is() { [ "$rc" = "$1" ] && ok "$2" || no "$2 (rc $rc)" "$out"; }
+
+echo "create-vm.sh --resume: a run that stopped before the tunnel"
+vm_sandbox none
+out=$(TUNNEL_FAILS=yes "$C/vm/create-vm.sh" "${create[@]}" --resume </dev/null 2>&1); rc=$?
+rc_is 1 "the first run fails when the tunnel doesn't start"
+has "and says so" "The tunnel didn't start" "$out"
+: > "$LOG"
+out=$("$C/vm/create-vm.sh" "${create[@]}" --resume </dev/null 2>&1); rc=$?
+calls=$(cat "$LOG")
+rc_is 0 "the second run finishes"
+hasnt "without making a second server" "instances create" "$calls"
+has "installs the tunnel" "tunnel-install" "$calls"
+has "and the port" "port-setup" "$calls"
+hasnt "never prints the token" "secret-token" "$out$calls"
+: > "$LOG"
+out=$("$C/vm/create-vm.sh" "${create[@]}" --resume </dev/null 2>&1); rc=$?
+rc_is 0 "a third run finishes"
+hasnt "and leaves the running tunnel alone" "tunnel-install" "$(cat "$LOG")"
+done_sandbox
+
+echo "create-vm.sh --resume: the server never finished installing"
+vm_sandbox missing
+out=$("$C/vm/create-vm.sh" "${create[@]}" --resume </dev/null 2>&1); rc=$?
+rc_is 0 "installs it and finishes"
+has "ran the install again" "google_metadata_script_runner" "$(cat "$LOG")"
+done_sandbox
+vm_sandbox missing
+out=$(INSTALL_FAILS=yes "$C/vm/create-vm.sh" "${create[@]}" --resume </dev/null 2>&1); rc=$?
+rc_is 1 "stops if the install fails again"
+[ "$(grep -c google_metadata_script_runner "$LOG")" = 1 ] && ok "after one try" || no "after one try" "$(cat "$LOG")"
+hasnt "without a tunnel" "tunnel-install" "$(cat "$LOG")"
+done_sandbox
+vm_sandbox unreachable
+out=$("$C/vm/create-vm.sh" "${create[@]}" --resume </dev/null 2>&1); rc=$?
+rc_is 1 "stops if it can't reach the server"
+has "and says so" "Can't reach om-mike" "$out"
+[ "$(grep -c openmessage-release "$LOG")" = 6 ] && ok "after a few tries" || no "after a few tries" "$(cat "$LOG")"
+done_sandbox
+
+echo "create-vm.sh: no tunnel token"
+vm_sandbox installed
+out=$(NO_TOKEN=yes "$C/vm/create-vm.sh" "${create[@]}" --resume <<<"" 2>&1); rc=$?
+rc_is 1 "--resume doesn't count a skipped tunnel as done"
+: > "$LOG"
+out=$("$C/vm/create-vm.sh" "${create[@]}" </dev/null 2>&1); rc=$?
+rc_is 0 "without --resume an existing server only gets its port"
+hasnt "no tunnel" "tunnel-install" "$(cat "$LOG")"
+done_sandbox
+
+echo "deploy.sh: a server that didn't finish isn't marked done"
+sandbox; stub_scripts; cp "$SRC/handback.sh" "$C/handback.sh"
+printf '#!/usr/bin/env bash\necho "vm/create-vm.sh $*" >> "$STUB_LOG"\n[ -e "$HOME/vm-ok" ]\n' > "$C/vm/create-vm.sh"
+args=(--client-owned --from-browser --user mike --email mike@example.com --project openmessage-mike-ab12 --alert-email h@x.co)
+out=$("$C/deploy.sh" "${args[@]}" </dev/null 2>&1); rc=$?
+rc_is 1 "stops"
+hasnt "before the connector" "setup-connector" "$(cat "$LOG")"
+touch "$H/vm-ok"; : > "$LOG"
+out=$("$C/deploy.sh" "${args[@]}" <<<$'\n\n\n' 2>&1); rc=$?
+rc_is 0 "the next run finishes"
+has "picking the server up where it stopped" "--resume --tunnel om-mike" "$(cat "$LOG")"
+has "then goes on" "setup-connector" "$(cat "$LOG")"
+done_sandbox
+
+echo "teardown.sh: email alerts in a project that stays"
+teardown_run() { # $1 = VMs in the project, rest = extra options
+  sandbox; cp "$SRC/teardown.sh" "$C/"; export VMS=$1; shift
+  cat >> "$B/gcloud" <<'EOF'
+case "$*" in *"instances list"*) printf '%s\n' $VMS ;; *"instances describe"*) echo om-mike ;; esac
+EOF
+  cat > "$B/curl" <<'EOF'
+#!/usr/bin/env bash
+echo "curl $*" >> "$STUB_LOG"
+[ "${API_FAILS:-no}" = no ] || exit 22
+case "$*" in
+  *"-X DELETE"*) echo '{}' ;;
+  *alertPolicies*) echo '{"alertPolicies":[{"name":"projects/p-1/alertPolicies/1","displayName":"OpenMessage alerts"},{"name":"projects/p-1/alertPolicies/2","displayName":"OpenMessage server silent"},{"name":"projects/p-1/alertPolicies/3","displayName":"Billing"}]}' ;;
+  *uptimeCheckConfigs*) echo '{"uptimeCheckConfigs":[{"name":"projects/p-1/uptimeCheckConfigs/u1","displayName":"OpenMessage server"},{"name":"projects/p-1/uptimeCheckConfigs/u2","displayName":"My site"}]}' ;;
+  *notificationChannels*) echo '{"notificationChannels":[{"name":"projects/p-1/notificationChannels/c1","displayName":"OpenMessage alerts (a@b.co)"},{"name":"projects/p-1/notificationChannels/c2","displayName":"Me"}]}' ;;
+esac
+EOF
+  out=$("$C/teardown.sh" --user mike --project p-1 "$@" <<<"mike" 2>&1); rc=$?
+  calls=$(cat "$LOG"); gone=$(grep -o 'X DELETE.*' "$LOG" | grep -oE '[^/]+/[^/]+$')
+  done_sandbox
+}
+teardown_run om-mike
+rc_is 0 "finishes"
+[ "$gone" = $'alertPolicies/1\nalertPolicies/2\nuptimeCheckConfigs/u1\nnotificationChannels/c1' ] && ok "deletes only OpenMessage's, policies first" || no "deletes only OpenMessage's, policies first" "$gone"
+teardown_run om-mike --dry-run
+has "--dry-run lists them" "its email alerts in project p-1 (4 parts" "$out"
+hasnt "and deletes nothing" "X DELETE" "$calls"
+teardown_run "om-mike om-ann"
+hasnt "keeps them while another server uses them" "X DELETE" "$calls"
+has "and says so" "om-ann is still in project p-1" "$out"
+has "and what to check by hand" "or it will email that the server is down" "$out"
+export API_FAILS=yes; teardown_run om-mike; unset API_FAILS VMS
+has "says when it couldn't check" "delete anything named OpenMessage" "$out"
+
+echo "Notices to a client who owns the setup"
+notice() { # $1 = extra alert.env line, $2 = status-log line; prints the notice
+  T=$(mktemp -d)
+  printf "ALERT_EMAIL='yes'\nALERT_NAME='Mike'\nALERT_AUDIENCE='operator'\nALERT_VM='om-mike'\nALERT_AFTER_MIN=0\n%s\n" "$1" > "$T/conf"
+  echo "$2" > "$T/log"; printf '#!/bin/sh\necho "$1: $2"\n' > "$T/notify"; chmod +x "$T/notify"
+  OM_ALERT_CONF=$T/conf OM_NOTIFY=$T/notify sh "$SRC/vm/om-alert.sh" "$T/log" "$T/state" 2>&1
+  rm -rf "$T"
+}
+for state in backoff blocked; do
+  out=$(notice "ALERT_RECONNECT_URL='https://om-mike.x.workers.dev/reconnect'" "{\"up\":true,\"connected\":false,\"state\":\"$state\"}")
+  hasnt "$state: no operator wording" "Claude Code" "$out"
+  has "$state: points to their Reconnect page" "https://om-mike.x.workers.dev/reconnect" "$out"
+done
+has "an operator still gets theirs" "ask Claude Code to check om-mike" "$(notice "" '{"up":true,"connected":false,"state":"backoff"}')"
+
 echo "set-backups.sh"
 sandbox; cp "$SRC/vm/set-backups.sh" "$C/vm/"
 out=$("$C/vm/set-backups.sh" --name om-mike --zone us-east1-b --project p-1 2>&1)

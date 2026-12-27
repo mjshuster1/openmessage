@@ -11,6 +11,9 @@
 #     PAIR service if any) and KV namespace (from
 #     cloud/worker/wrangler.<user>.toml), and the Cloudflare tunnel the VPC
 #     service used, unless another VPC service still uses that tunnel
+#   - the email alerts set-email-alerts.sh made in the project: the two alert
+#     policies, the uptime check and the email channels. Kept if another VM is
+#     still in the project (it uses them too); gone with --delete-project anyway
 #   - with --delete-project: the whole Google Cloud project (Google keeps it
 #     recoverable for 30 days) and its budget alert. That also removes the
 #     Google OAuth client.
@@ -40,7 +43,7 @@ while [ $# -gt 0 ]; do
     --delete-project) DELETE_PROJECT=yes; shift ;;
     --dry-run) DRY=yes; shift ;;
     --yes) YES=yes; shift ;;
-    -h|--help) sed -n '2,26p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,30p' "$0"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
 done
@@ -92,6 +95,32 @@ if [ -n "$PROJECT" ] && [ "$DELETE_PROJECT" = yes ] && gcloud projects describe 
   BILLING=$(gcloud billing projects describe "$PROJECT" --format='value(billingAccountName)' 2>/dev/null | sed 's|billingAccounts/||' || true)
   [ -z "$BILLING" ] || BUDGET=$(gcloud billing budgets list --billing-account "$BILLING" \
     --filter="displayName=\"openmessage $PROJECT\"" --format='value(name)' 2>/dev/null | head -1 || true)
+fi
+
+# Email alerts (set-email-alerts.sh). Left behind, the uptime check would mail
+# "server silent" about a server that's meant to be gone.
+MON=https://monitoring.googleapis.com/v3
+mon() { # method, path under $MON
+  curl -sS -f -m 30 -X "$1" -H "Authorization: Bearer $MON_TOKEN" -H "X-Goog-User-Project: $PROJECT" "$MON/$2"
+}
+ALERTS=() ALERTS_NOTE=
+if [ -n "$PROJECT" ] && [ "$PROJ" = no ]; then
+  if ! others=$(gcloud compute instances list --project "$PROJECT" --format='value(name)' 2>/dev/null); then
+    ALERTS_NOTE="couldn't check project $PROJECT for alerts"
+  elif others=$(grep -vx "$NAME" <<<"$others" | paste -sd, -) && [ -n "$others" ]; then
+    ALERTS_NOTE="keeping the email alerts: $others is still in project $PROJECT"
+  else
+    MON_TOKEN=$(gcloud auth print-access-token 2>/dev/null || true)
+    # Policies first: a check or channel can't go while a policy uses it.
+    for q in 'alertPolicies|^OpenMessage (alerts|server silent)$' 'uptimeCheckConfigs|^OpenMessage server$' 'notificationChannels|^OpenMessage alerts [(]'; do
+      if found=$(mon GET "projects/$PROJECT/${q%%|*}?pageSize=100" 2>/dev/null | jq -r --arg k "${q%%|*}" --arg re "${q#*|}" \
+          '.[$k][]? | select(.displayName // "" | test($re)) | .name'); then
+        while read -r a; do [ -z "$a" ] || ALERTS+=("$a"); done <<<"$found"
+      else
+        ALERTS_NOTE="couldn't check all of project $PROJECT's alerts"
+      fi
+    done
+  fi
 fi
 
 CF=no
@@ -154,6 +183,8 @@ echo "This will delete:"
 n=0
 item() { echo "  - $*"; n=$((n + 1)); }
 [ "$VM" = no ] || item "VM $NAME ($ZONE, project $PROJECT) and its disk"
+[ ${#ALERTS[@]} -eq 0 ] || item "its email alerts in project $PROJECT (${#ALERTS[@]} parts: policies, uptime check, email channels)"
+[ -z "$ALERTS_NOTE" ] || echo "  ($ALERTS_NOTE)"
 if [ "$PROJ" = yes ]; then
   item "Google Cloud project $PROJECT (recoverable for 30 days)"
   [ -z "$BUDGET" ] || item "its budget alert \"openmessage $PROJECT\""
@@ -198,6 +229,14 @@ if [ "$VM" = yes ]; then
   # Backups already taken expire on their 7-day schedule, or go with the project.
   [ "$PROJ" = yes ] || gcloud compute resource-policies delete om-nightly --region "${ZONE%-*}" --project "$PROJECT" --quiet >/dev/null 2>&1 || true
 fi
+for a in ${ALERTS[@]+"${ALERTS[@]}"}; do
+  case "$a" in
+    */alertPolicies/*) what="alert policy" ;;
+    */uptimeCheckConfigs/*) what="uptime check" ;;
+    *) what="alert email channel" ;;
+  esac
+  run "$what deleted" mon DELETE "$a"
+done
 if [ "$CF" = yes ]; then
   [ "$WORKER_EXISTS" = no ] || run "Worker $WORKER deleted" bash -c "yes | (cd '$WDIR' && npx --no-install wrangler delete --name '$WORKER' --force)"
   [ -z "$VPC_ID" ] || run "VPC service deleted" W vpc service delete "$VPC_ID"
@@ -235,6 +274,8 @@ fi
 
 echo
 echo "By hand:"
+case "$ALERTS_NOTE" in keeping*) echo "  - Google Cloud > Monitoring > Uptime checks (project $PROJECT): if \"OpenMessage server\" watches $USER_NAME's connector, delete it and the \"OpenMessage server silent\" policy, or it will email that the server is down" ;; esac
+case "$ALERTS_NOTE" in couldn*) echo "  - Google Cloud > Monitoring > Alerting (project $PROJECT): delete anything named OpenMessage" ;; esac
 echo "  - $USER_NAME removes the connector: claude.ai > Settings > Connectors > ... > Remove"
 echo "  - $USER_NAME removes the paired device: Google Messages > Device pairing"
 if [ "$AUTH" = access ]; then

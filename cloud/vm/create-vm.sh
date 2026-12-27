@@ -5,7 +5,7 @@
 #                         [--repo mjshuster1/openmessage] [--project <id>]
 #                         [--tunnel om-vm | --no-tunnel]
 #                         [--timezone America/New_York]   (default: this computer's)
-#                         [--origin-port 7101]
+#                         [--origin-port 7101] [--resume]
 #
 # Run it in Cloud Shell or anywhere gcloud is signed in to the project
 # (`gcloud config set project <id>` or --project). It:
@@ -30,6 +30,9 @@
 #      clients share one account each VM gets its own port (deploy.sh picks it)
 #      and the tunnel reaches OpenMessage through it. Re-running with
 #      --origin-port on an existing VM name only does this step.
+# --resume (deploy.sh passes it): if the VM exists, do whatever an earlier run
+# left undone (install, tunnel, port) and leave the rest alone. It also makes a
+# missing tunnel an error instead of something you can skip.
 # Pairing comes after: README steps 4-5.
 #
 # Costs: the e2-micro and 30 GB standard disk fall under the Always Free tier
@@ -46,6 +49,8 @@ TUNNEL=yes
 TUNNEL_NAME=om-vm
 TIMEZONE=
 ORIGIN_PORT=7007
+RESUME=no
+EXISTS=no
 while [ $# -gt 0 ]; do
   case "$1" in
     --release) RELEASE=$2; shift 2 ;;
@@ -57,7 +62,8 @@ while [ $# -gt 0 ]; do
     --tunnel) TUNNEL_NAME=$2; shift 2 ;;
     --timezone) TIMEZONE=$2; shift 2 ;;
     --origin-port) ORIGIN_PORT=$2; shift 2 ;;
-    -h|--help) sed -n '2,30p' "$0"; exit 0 ;;
+    --resume) RESUME=yes; shift ;;
+    -h|--help) sed -n '2,40p' "$0"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
 done
@@ -131,6 +137,9 @@ if ! curl -fsLI -o /dev/null "https://github.com/$REPO/releases/download/$CHECK/
   exit 1
 fi
 if "${G[@]}" compute instances describe "$NAME" --zone "$ZONE" --format='value(name)' >/dev/null 2>&1; then
+  EXISTS=yes
+fi
+if [ "$EXISTS" = yes ] && [ "$RESUME" = no ]; then
   if [ "$ORIGIN_PORT" != 7007 ]; then
     echo "VM $NAME already exists; only setting up its port."
     install_origin
@@ -141,33 +150,69 @@ if "${G[@]}" compute instances describe "$NAME" --zone "$ZONE" --format='value(n
   exit 1
 fi
 
-echo "Creating $NAME in $ZONE from $REPO $RELEASE ..."
-"${G[@]}" compute instances create "$NAME" --zone "$ZONE" \
-  --machine-type e2-micro \
-  --image-family debian-12 --image-project debian-cloud \
-  --boot-disk-size 30GB --boot-disk-type pd-standard \
-  --metadata "om-repo=$REPO,om-release=$RELEASE,om-timezone=$TIMEZONE" \
-  --metadata-from-file "startup-script=$HERE/startup.sh"
+vm_ssh() { "${G[@]}" compute ssh --quiet "$NAME" --zone "$ZONE" --ssh-flag=-oConnectTimeout=15 -- "$@"; }
 
-echo "Waiting for the startup script (usually 1-3 minutes) ..."
-deadline=$((SECONDS + 600))
-while :; do
-  out=$("${G[@]}" compute instances get-serial-port-output "$NAME" --zone "$ZONE" 2>/dev/null | grep 'om-startup:' || true)
-  if grep -q 'om-startup: done' <<<"$out"; then
-    grep 'om-startup: installed' <<<"$out" | tail -1 | sed 's/.*om-startup: /  /'
-    break
-  fi
-  if grep -qE 'om-startup: (download failed|checksum mismatch|.* not in SHA256SUMS|metadata .* required|unsupported)' <<<"$out"; then
-    echo "Startup script failed:" >&2
-    sed 's/.*om-startup: /  /' <<<"$out" >&2
-    exit 1
-  fi
-  if [ $SECONDS -ge $deadline ]; then
-    echo "No 'om-startup: done' after 10 minutes. Check: gcloud compute instances get-serial-port-output $NAME --zone $ZONE | grep -i startup" >&2
-    exit 1
-  fi
-  sleep 10
-done
+if [ "$EXISTS" = no ]; then
+  echo "Creating $NAME in $ZONE from $REPO $RELEASE ..."
+  "${G[@]}" compute instances create "$NAME" --zone "$ZONE" \
+    --machine-type e2-micro \
+    --image-family debian-12 --image-project debian-cloud \
+    --boot-disk-size 30GB --boot-disk-type pd-standard \
+    --metadata "om-repo=$REPO,om-release=$RELEASE,om-timezone=$TIMEZONE" \
+    --metadata-from-file "startup-script=$HERE/startup.sh"
+
+  echo "Waiting for the startup script (usually 1-3 minutes) ..."
+  deadline=$((SECONDS + 600))
+  while :; do
+    out=$("${G[@]}" compute instances get-serial-port-output "$NAME" --zone "$ZONE" 2>/dev/null | grep 'om-startup:' || true)
+    if grep -q 'om-startup: done' <<<"$out"; then
+      grep 'om-startup: installed' <<<"$out" | tail -1 | sed 's/.*om-startup: /  /'
+      break
+    fi
+    if grep -qE 'om-startup: (download failed|checksum mismatch|.* not in SHA256SUMS|metadata .* required|unsupported)' <<<"$out"; then
+      echo "Startup script failed:" >&2
+      sed 's/.*om-startup: /  /' <<<"$out" >&2
+      exit 1
+    fi
+    if [ $SECONDS -ge $deadline ]; then
+      echo "No 'om-startup: done' after 10 minutes. Check: gcloud compute instances get-serial-port-output $NAME --zone $ZONE | grep -i startup" >&2
+      exit 1
+    fi
+    sleep 10
+  done
+else
+  # An earlier run may have stopped while the VM was still installing, or after
+  # the install failed. Ask the VM itself: its boot log may have moved on.
+  echo "VM $NAME already exists; checking what's left to do ..."
+  reran=no state= silent=0
+  for _ in $(seq 1 60); do
+    state=$(vm_ssh 'if [ -s /var/lib/openmessage-release ]; then echo installed
+      elif [ "$(systemctl is-active google-startup-scripts)" = activating ]; then echo installing
+      else echo missing; fi' </dev/null 2>/dev/null | tail -1 || true)
+    [ "$state" != installed ] || break
+    if [ "$state" = missing ]; then
+      [ "$reran" = no ] || break
+      echo "  OpenMessage isn't installed yet; installing it (1-3 minutes)"
+      vm_ssh 'sudo google_metadata_script_runner startup' </dev/null 2>&1 | { grep -o 'om-startup: .*' || true; } | sed 's/om-startup: /  /' || true
+      reran=yes
+      continue
+    fi
+    if [ -z "$state" ]; then # no answer: still booting, or not running
+      silent=$((silent + 1))
+      [ $silent -lt 6 ] || break
+      echo "  waiting for it to answer ..."
+    else
+      silent=0
+    fi
+    sleep 10
+  done
+  case "$state" in
+    installed) echo "  OpenMessage is installed" ;;
+    missing) echo "OpenMessage didn't install on $NAME (see above)." >&2; exit 1 ;;
+    installing) echo "$NAME is still installing after 10 minutes; run this again in a few minutes." >&2; exit 1 ;;
+    *) echo "Can't reach $NAME over SSH. Is it running? Run this again once it is." >&2; exit 1 ;;
+  esac
+fi
 
 # Tunnel token via Wrangler's login: find or create the tunnel, then ask the
 # API for its token. Prints the token on stdout only; empty if not possible.
@@ -194,26 +239,39 @@ wrangler_token() {
   printf '%s' "$tok"
 }
 
-if [ "$TUNNEL" = yes ]; then
+if [ "$TUNNEL" = yes ] && [ "$EXISTS" = yes ] &&
+   [ "$(vm_ssh 'systemctl is-active cloudflared || true' </dev/null 2>/dev/null | tail -1)" = active ]; then
+  echo "  The Cloudflare tunnel is already running"
+elif [ "$TUNNEL" = yes ]; then
   echo
   echo "Cloudflare tunnel '$TUNNEL_NAME':"
   TOKEN=$(wrangler_token)
   if [ -z "$TOKEN" ]; then
     echo "Paste the tunnel token (input hidden), or press Enter to skip."
-    read -rs TOKEN
+    read -rs TOKEN || true
     echo
   fi
   if [ -n "$TOKEN" ]; then
-    printf '%s\n' "$TOKEN" | "${G[@]}" compute ssh --quiet "$NAME" --zone "$ZONE" -- 'set -e
+    # The uninstall clears a service an earlier run left half set up.
+    out=$(printf '%s\n' "$TOKEN" | vm_ssh 'set -e
       read -r t
+      # Never replace a tunnel that works: the check before this may have failed.
+      if systemctl is-active --quiet cloudflared; then echo "cloudflared: active"; exit 0; fi
       sudo install -d -m 0755 /usr/share/keyrings
       curl -fsSL https://pkg.cloudflare.com/cloudflare-main.gpg | sudo tee /usr/share/keyrings/cloudflare-main.gpg >/dev/null
       echo "deb [signed-by=/usr/share/keyrings/cloudflare-main.gpg] https://pkg.cloudflare.com/cloudflared any main" | sudo tee /etc/apt/sources.list.d/cloudflared.list >/dev/null
       sudo apt-get update -q >/dev/null && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q cloudflared >/dev/null 2>&1
+      sudo cloudflared service uninstall >/dev/null 2>&1 || true
       sudo cloudflared service install "$t" >/dev/null 2>&1
       sleep 5
-      echo "cloudflared: $(systemctl is-active cloudflared)"' 2>&1 | grep -v 'Pseudo-terminal'
+      echo "cloudflared: $(systemctl is-active cloudflared)"' 2>&1) || true
     unset TOKEN
+    grep -v 'Pseudo-terminal' <<<"$out" || true
+    grep -qx 'cloudflared: active' <<<"$(tr -d '\r' <<<"$out")" || {
+      echo "The tunnel didn't start on $NAME, so Claude can't reach it yet." >&2; exit 1; }
+  elif [ "$RESUME" = yes ]; then
+    echo "The tunnel isn't set up, so Claude can't reach $NAME yet." >&2
+    exit 1
   else
     echo "Skipped. Install it later from the tunnel's Debian instructions (README step 3)."
   fi

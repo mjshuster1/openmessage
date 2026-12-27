@@ -156,12 +156,9 @@ echo "Names: VM $NAME, tunnel $TUNNEL, Worker $WORKER; Workers VPC port $PORT"
 
 if ! done_step vm; then
   header "3/7 VM and tunnel (about 5 minutes)"
-  if gcloud compute instances describe "$NAME" --zone "$ZONE" --project "$PROJECT" --format='value(name)' >/dev/null 2>&1; then
-    echo "VM $NAME already exists; keeping it."
-    [ "$PORT" = 7007 ] || "$HERE/vm/create-vm.sh" "${VMARGS[@]}" --origin-port "$PORT"
-  else
-    "$HERE/vm/create-vm.sh" "${VMARGS[@]}" --tunnel "$TUNNEL" --release "$RELEASE" --origin-port "$PORT" ${TIMEZONE:+--timezone "$TIMEZONE"}
-  fi
+  # --resume: after a failure here, the next run finishes what's missing.
+  "$HERE/vm/create-vm.sh" "${VMARGS[@]}" --resume --tunnel "$TUNNEL" --release "$RELEASE" --origin-port "$PORT" ${TIMEZONE:+--timezone "$TIMEZONE"} || {
+    echo "The server isn't finished. Fix what it says above, then run the same command again to carry on." >&2; exit 1; }
   mark vm
 fi
 

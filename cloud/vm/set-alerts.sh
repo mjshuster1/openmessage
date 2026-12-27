@@ -18,7 +18,8 @@
 # they say which client and what to do as the operator. deploy.sh passes it
 # with the operator's one topic for all clients.
 # --reconnect-url: the client's Reconnect page; "needs reconnecting" notices
-# then point to it (deploy.sh --client-owned passes it).
+# then point to it, and no notice uses operator wording, since the client gets
+# them too (deploy.sh --client-owned passes it).
 # --off removes the config (alerts stop; nothing else changes).
 set -euo pipefail
 
@@ -42,7 +43,7 @@ while [ $# -gt 0 ]; do
     --email) EMAIL=yes; AUDIENCE=operator; shift ;;
     --off) OFF=yes; shift ;;
     --reconnect-url) RECONNECT_URL=$2; shift 2 ;;
-    -h|--help) sed -n '2,25p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,26p' "$0"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
 done
@@ -64,7 +65,7 @@ case "$TOPIC" in *[!A-Za-z0-9_-]*|"") echo "topic may only use letters, digits, 
 [ -z "$LABEL" ] || [[ "$LABEL" =~ ^[A-Za-z0-9\ _.-]{1,30}$ ]] || { echo "--label: up to 30 letters, digits, spaces, . _ -" >&2; exit 2; }
 [ -z "$RECONNECT_URL" ] || [[ "$RECONNECT_URL" =~ ^https://[A-Za-z0-9.-]+/reconnect$ ]] || { echo "--reconnect-url: https://<host>/reconnect" >&2; exit 2; }
 TITLE=${LABEL:-Texts}
-if [ "$AUDIENCE" = operator ]; then
+if [ "$AUDIENCE" = operator ] && [ -z "$RECONNECT_URL" ]; then
   TEST_TITLE="$TITLE: alerts are on"
   TEST_BODY="Alerts for $TITLE ($NAME) come here: a notice if their texts connection stops, and when it is back."
 else

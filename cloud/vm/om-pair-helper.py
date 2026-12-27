@@ -300,7 +300,8 @@ def run_server_action(action, current, previous):
             log(f"went back from {current} to {previous}")
             try:
                 subprocess.run([NOTIFY, "Texts: server went back a version",
-                                f"The owner went back from {current} to {previous} on their page. Check that release.",
+                                f"The server went back from {current} to {previous}, as asked on the Reconnect page. "
+                                "If you didn't ask for this, tell whoever set this up.",
                                 "WARNING"], capture_output=True, timeout=30)
             except (OSError, subprocess.SubprocessError):
                 pass

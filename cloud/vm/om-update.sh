@@ -87,7 +87,7 @@ if [ "$was" = yes ]; then
   if [ -r /etc/openmessage/alert.env ]; then
     . /etc/openmessage/alert.env
     who="Nothing for you to do; tell whoever set this up."
-    [ "${ALERT_AUDIENCE:-client}" = operator ] && who="Check the release before the other VMs take it."
+    [ "${ALERT_AUDIENCE:-client}" = operator ] && [ -z "${ALERT_RECONNECT_URL:-}" ] && who="Check the release before the other VMs take it."
     /usr/local/bin/om-notify "${ALERT_NAME:-Texts}: update rolled back" \
       "Update $latest didn't reconnect to Google Messages, so ${ALERT_VM:-the VM} went back to $current. $who" \
       WARNING default warning || true
