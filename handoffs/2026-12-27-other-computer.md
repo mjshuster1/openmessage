@@ -1,4 +1,4 @@
-# Handoff: other-computer and several-picture fixes, not yet released (2026-12-27)
+# Handoff: other-computer and several-picture fixes, released as v0.3.0-vm17 (2026-12-27)
 
 Rules: `~/.claude/CLAUDE.md` and its pages. This file adds only what is
 specific to this work.
@@ -22,9 +22,12 @@ to be shown them before a release.
 
 ## Left
 
-1. **Release `v0.3.0-vm17`: waiting on Matt's yes**, with the take-back delays
-   (5 minutes, growing to an hour) as his call. Afterwards, check it live: open
-   Messages for web on another computer, see the warning, then the take-back.
+1. **Check `v0.3.0-vm17` live** (released 2026-12-27 from `9220749`, normal,
+   not urgent). Matt's server takes it at its next daily run (4 to 5 AM VM
+   time, 12/28); client servers wait 3 days. Confirm the version and that it
+   connected, then have Matt open Messages for web on another computer: the
+   warning should show, then the take-back after about 5 minutes, then the
+   catch-up. Do this before client servers update.
 2. **Client setups** (not started): rerunning a half-failed `cloud/deploy.sh`
    never installs the tunnel; `teardown.sh` leaves the alert policies and
    uptime check; client-owned setups get operator wording in alert emails.
@@ -43,6 +46,8 @@ to be shown them before a release.
 
 ## Decisions
 
+- Matt chose the take-back wait of 5 minutes, growing to an hour, and approved
+  the release (2026-12-27).
 - Unused upstream code, website images and `fastlane/` stay: deleting them makes
   upstream updates harder to pull in.
 
@@ -75,5 +80,5 @@ the Reconnect page.
 ```text
 First, check that ~/.claude/CLAUDE.md contains 'Session names'. If it doesn't, Matt's rules aren't installed in this environment: tell Matt in one line before any other work.
 
-Continue the OpenMessage work in mjshuster1/openmessage from handoffs/2026-12-27-other-computer.md. If I've said yes to the release, publish v0.3.0-vm17 from the Mac mini; otherwise show me what it changes and ask.
+Continue the OpenMessage work in mjshuster1/openmessage from handoffs/2026-12-27-other-computer.md. First, check that my server took v0.3.0-vm17 and that texts are syncing. Then walk me through the other-computer test under "Left", item 1.
 ```
