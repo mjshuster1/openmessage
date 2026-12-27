@@ -33,7 +33,7 @@ the whole test.
 | `om-update.sh`, `.service`, `.timer` | Daily (04:00–05:00 VM time) when `om-release=latest` and `om-auto-update` isn't `no`: installs a newer `*-vmN` release, and if Google Messages was connected and doesn't reconnect within 5 minutes, puts the old binary back, skips that release and sends an alert. |
 | `om-weekly.sh`, `.service`, `.timer` | Sundays 18:00: a notice with the week's uptime and how many texts synced ("all good this week", or a weekly check if not). Needs alerts on. |
 | `../teardown.sh` | Removes one person's setup: VM, connector Worker, VPC service, KV namespace, tunnel (kept if another service uses it), the email alerts and uptime check in the project (kept if another VM is there), local records; optionally the project. Lists first, asks you to type the name. |
-| `release-vm.sh` | Builds the Linux binaries and the VM bundle from HEAD and publishes them as a GitHub release (the fork's Actions don't run). |
+| `release-vm.sh` | Builds the Linux binaries and the VM bundle from HEAD and publishes them as a GitHub release. `.github/workflows/release-vm.yml` runs it on a GitHub Mac when `RELEASE` changes, after the owner approves; it also runs by hand on any Mac. |
 | `reconnect.sh` | Pairs or re-pairs in one command from your computer: capture, copy, pair with a large emoji prompt, start, watch for 10 minutes. See "Reconnect". |
 | `om-notify.sh` | Delivers each notice: a Cloud Logging entry (log `openmessage-alerts`) that the project's alert policy emails, when `ALERT_EMAIL=yes`; ntfy for older setups. |
 | `set-email-alerts.sh` | Run on your computer: the email channel and the "OpenMessage alerts" policy in the client's project. |
@@ -70,7 +70,13 @@ this up for someone else: start at [`../NEW-USER.md`](../NEW-USER.md).
 
 ### Steps 1–3 in one command
 
-With a release published (`cloud/vm/release-vm.sh <tag>`, needs `gh`), from
+To publish a release, change `cloud/vm/RELEASE` on `main` to the new tag; the
+owner approves it on GitHub and `.github/workflows/release-vm.yml` does the
+rest. In the repository's settings, the environment `vm-release` has the owner
+as required reviewer, and upstream's workflows (Release, Test, GMessages Fork
+Drift) are disabled: Release would overwrite a VM release published by hand.
+
+With a release published, from
 Cloud Shell or any machine with gcloud signed in to the project:
 
 ```bash

@@ -13,10 +13,9 @@
 # client Reconnect app (om-reconnect-mac.zip, om-reconnect-windows.exe) and
 # SHA256SUMS. startup.sh downloads these and checks them against SHA256SUMS.
 #
-# Why not just push a tag: the release workflow has never run on the fork
-# (Actions shows zero runs), and it also builds and signs the macOS app, which
-# a VM doesn't need. This builds the Linux binaries locally from the committed
-# HEAD instead. Needs go, gh (signed in), and a clean tree.
+# Normally .github/workflows/release-vm.yml runs this on a GitHub Mac when
+# cloud/vm/RELEASE changes. It also runs on any Mac with go, gh (signed in) and
+# a clean tree.
 set -eu
 
 TAG=${1:?usage: release-vm.sh <tag> [owner/repo]}
@@ -52,7 +51,7 @@ cat "$OUT/SHA256SUMS"
 
 gh release create "$TAG" --repo "$REPO" --target "$COMMIT" \
   --title "OpenMessage $TAG (VM)${OM_URGENT:+ (urgent)}" \
-  --notes "Linux binaries and VM files built from $COMMIT for cloud/vm/create-vm.sh. Built locally with cloud/vm/release-vm.sh." \
+  --notes "Linux binaries and VM files built from $COMMIT for cloud/vm/create-vm.sh. Built with cloud/vm/release-vm.sh." \
   "$OUT/openmessage-linux-amd64.tar.gz" "$OUT/openmessage-linux-arm64.tar.gz" \
   "$OUT/openmessage-vm.tar.gz" "$OUT/om-reconnect-mac.zip" "$OUT/om-reconnect-windows.exe" "$OUT/SHA256SUMS"
 echo "Released $TAG on $REPO. Create a VM with: cloud/vm/create-vm.sh --release $TAG"

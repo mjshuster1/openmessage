@@ -1,0 +1,57 @@
+name: Release VM files
+
+# Publishes a -vmN release (what the Google Cloud servers install) without
+# anyone's computer. To release, change cloud/vm/RELEASE on main to the new tag,
+# e.g. "v0.3.0-vm18", or "v0.3.0-vm18 urgent" for a fix servers take the next
+# morning. The job waits for the owner's approval (environment vm-release).
+# That stops accidental releases, not someone with push access who means to
+# get around it. RELEASE is only the request: the published releases say
+# what is out.
+
+on:
+  push:
+    branches: [main]
+    paths: [cloud/vm/RELEASE]
+
+permissions:
+  contents: write
+  actions: read # to check the approval gate exists
+
+concurrency: release-vm
+
+jobs:
+  release:
+    if: github.repository == 'mjshuster1/openmessage'
+    runs-on: macos-latest # lipo and codesign, for the clients' Reconnect app
+    environment: vm-release
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      # GitHub makes a missing environment with no reviewer, so check.
+      - name: Refuse to run without the approval gate
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/environments/vm-release" --jq '.protection_rules[].type' \
+            | grep -qx required_reviewers || { echo "::error::vm-release has no required reviewer"; exit 1; }
+
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0 # release-vm.sh checks the commit is on a remote branch
+
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Build and publish
+        run: |
+          set -euo pipefail
+          read -r tag urgent < cloud/vm/RELEASE || true
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-vm[0-9]+$ ]] || { echo "::error::cloud/vm/RELEASE: not a -vmN tag"; exit 1; }
+          case "$urgent" in ""|urgent) ;; *) echo "::error::cloud/vm/RELEASE: only 'urgent' may follow the tag"; exit 1 ;; esac
+          # A draft left by an interrupted run doesn't count as published.
+          if [ "$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null)" = false ]; then
+            echo "$tag is already published"; exit 0
+          fi
+          if [ -n "$urgent" ]; then export OM_URGENT=1; fi
+          cloud/vm/release-vm.sh "$tag" "$GITHUB_REPOSITORY"

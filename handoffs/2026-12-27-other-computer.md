@@ -37,7 +37,7 @@ to be shown them before a release.
    WhatsApp text imports misread some dates; re-served history can appear twice
    after a phone switch; removed reactions never clear.
 4. **Docs and automation**: `.github/workflows/gmessages-fork-drift.yml`
-   records an old fork pin. Actions have never run on this fork, so it is inert.
+   records an old fork pin. It is disabled on this fork (see `cloud/vm/README.md`).
    Workflow changes need Matt's yes first.
 5. **v2 store only** (not in use on the server; fix before any cutover): a full
    disk quarantines frames (`internal/ingest/quarantine.go`), and one group
@@ -54,7 +54,8 @@ to be shown them before a release.
 
 ## What failed
 
-- Cloud sessions can't publish GitHub releases (403). Publish from the Mac mini:
+- Cloud sessions can't publish GitHub releases (403). Change
+  `cloud/vm/RELEASE` and have Matt approve on GitHub. By hand, from the Mac mini:
   connect to its `openmessage` folder, show Matt the commit, fast-forward to it
   on his yes, then run the release script.
 - Building the Reconnect app off a Mac gives an unsigned, Apple-silicon-only
@@ -72,7 +73,7 @@ python3 -m unittest discover -s cloud/vm/tests
 gh api repos/mjshuster1/openmessage/releases/latest --jq .tag_name
 ```
 
-Release, on the Mac: `cloud/vm/release-vm.sh v0.3.0-vmN`. Live check: the Texts
+Release: put `v0.3.0-vmN` in `cloud/vm/RELEASE` on `main`; Matt approves on GitHub. Live check: the Texts
 connector's `get_status`. Its version shows in the MCP `initialize` reply and on
 the Reconnect page.
 
