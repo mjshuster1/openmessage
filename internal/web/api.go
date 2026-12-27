@@ -2083,6 +2083,18 @@ func APIHandlerWithOptions(store *db.Store, cli *client.Client, logger zerolog.L
 			httpError(w, "no media for this message", 404)
 			return
 		}
+		// ?n=2 is the message's second attachment, and so on.
+		if raw := r.URL.Query().Get("n"); raw != "" && raw != "1" {
+			n, err := strconv.Atoi(raw)
+			if err != nil || n < 1 || n > len(msg.ExtraMedia)+1 {
+				httpError(w, "no such attachment", 404)
+				return
+			}
+			if n > 1 {
+				extra := msg.ExtraMedia[n-2]
+				msg.MediaID, msg.MimeType, msg.DecryptionKey = extra.MediaID, extra.MimeType, extra.DecryptionKey
+			}
+		}
 		if strings.HasPrefix(msg.MediaID, "v2blob:") {
 			if opts.V2 == nil || opts.V2.Blobs == nil {
 				httpError(w, "v2 media not available", 404)

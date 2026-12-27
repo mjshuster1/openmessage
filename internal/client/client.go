@@ -1,6 +1,7 @@
 package client
 
 import (
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -10,6 +11,8 @@ import (
 	"go.mau.fi/mautrix-gmessages/pkg/libgm"
 	"go.mau.fi/mautrix-gmessages/pkg/libgm/gmproto"
 	"go.mau.fi/util/exhttp"
+
+	"github.com/maxghenis/openmessage/internal/db"
 )
 
 // RequestTimeout bounds how long libgm waits for the phone to answer after
@@ -93,14 +96,16 @@ func (c *Client) SessionData() (*SessionData, error) {
 	}, nil
 }
 
-// ExtractMessageBody extracts text content from a protobuf Message.
+// ExtractMessageBody extracts text content from a protobuf Message. A picture
+// message can carry several text parts; they are joined with line breaks.
 func ExtractMessageBody(msg *gmproto.Message) string {
+	var parts []string
 	for _, info := range msg.GetMessageInfo() {
-		if mc := info.GetMessageContent(); mc != nil {
-			return mc.GetContent()
+		if text := info.GetMessageContent().GetContent(); text != "" {
+			parts = append(parts, text)
 		}
 	}
-	return ""
+	return strings.Join(parts, "\n")
 }
 
 // MediaInfo holds extracted media metadata from a protobuf Message.
@@ -118,7 +123,47 @@ type MediaInfo struct {
 // ExtractMediaInfo extracts media content from a protobuf Message.
 // Returns nil if the message has no media attachment.
 // Falls back to thumbnail or inline data when full-size MediaID is unavailable.
+// ExtractAllMedia returns the rest when there are several.
 func ExtractMediaInfo(msg *gmproto.Message) *MediaInfo {
+	if all := ExtractAllMedia(msg); len(all) > 0 {
+		return all[0]
+	}
+	return nil
+}
+
+// SetMessageMedia copies msg's attachments onto dbMsg: the first one Google has
+// named into the media columns, the other named ones into ExtraMedia. An
+// attachment without an ID yet comes back named in a later update.
+func SetMessageMedia(dbMsg *db.Message, msg *gmproto.Message) {
+	all := ExtractAllMedia(msg)
+	if len(all) == 0 {
+		return
+	}
+	first := 0
+	for i, media := range all {
+		if media.MediaID != "" {
+			first = i
+			break
+		}
+	}
+	dbMsg.MediaID = all[first].MediaID
+	dbMsg.MimeType = all[first].MimeType
+	dbMsg.DecryptionKey = hex.EncodeToString(all[first].DecryptionKey)
+	dbMsg.ExtraMedia = nil
+	for _, media := range all[first+1:] {
+		if media.MediaID != "" {
+			dbMsg.ExtraMedia = append(dbMsg.ExtraMedia, db.ExtraMedia{
+				MediaID:       media.MediaID,
+				MimeType:      media.MimeType,
+				DecryptionKey: hex.EncodeToString(media.DecryptionKey),
+			})
+		}
+	}
+}
+
+// ExtractAllMedia extracts every attachment of a protobuf Message, in order.
+func ExtractAllMedia(msg *gmproto.Message) []*MediaInfo {
+	var all []*MediaInfo
 	for _, info := range msg.GetMessageInfo() {
 		if mc := info.GetMediaContent(); mc != nil {
 			mime := mc.GetMimeType()
@@ -148,10 +193,10 @@ func ExtractMediaInfo(msg *gmproto.Message) *MediaInfo {
 				mi.DecryptionKey = mi.ThumbnailDecryptionKey
 			}
 
-			return mi
+			all = append(all, mi)
 		}
 	}
-	return nil
+	return all
 }
 
 // Reaction holds an emoji, how many people reacted with it, and the participant

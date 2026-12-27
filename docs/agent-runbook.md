@@ -422,6 +422,27 @@ for other content (the two phones' ids collide by chance). A row kept for a
 cursor or a taken id is still deleted if it duplicates a row that stays in
 its thread; a row an unfinished send names is never deleted.
 
+## Google Messages open on another computer
+
+The phone treats one browser as active. When Messages for web opens elsewhere
+it sends this session a `BROWSER_INACTIVE` alert, and live texts may stop while
+the connection stays up. `internal/app/google_elsewhere.go` handles it:
+
+- `/api/status` sets `google.open_elsewhere`, and the read tools' freshness
+  line becomes a WARNING.
+- The app takes the session back after 5 minutes, then 10, 20, 40 and 60
+  between tries while another browser keeps reclaiming it (the count starts
+  over after 3 quiet hours). A session dropped for being idle comes back after
+  10 seconds.
+- On `BROWSER_ACTIVE`, or any live text, it runs the recent reconcile from
+  where the gap began.
+
+Taking it back should make the other browser inactive, so the person there has
+to click to use it again. Log lines: `made this session inactive`, `Taking the
+Google Messages session back`, `session is active again`. The alert handling
+follows the gmessages connector; it was tested with scripted events, not yet
+against a real second browser (2026-12-27).
+
 ## Google Messages silent while "connected": the phone stopped relaying
 
 **Symptom:** no new SMS/RCS for hours while `/api/status` shows

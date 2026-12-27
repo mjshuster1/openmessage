@@ -53,6 +53,8 @@ func (a *App) BeginGoogleGenerationWithHistory(cli *client.Client, history Googl
 			a.StartRecentReconcile(reason)
 		},
 		OnPhoneRespondingChange: generation.PhoneResponding,
+		OnBrowserInactive:       func(idle bool) { a.googleBrowserInactive(cli, idle) },
+		OnBrowserActive:         func() { a.googleBrowserActive(cli) },
 		OnConnectionLost:        generation.ConnectionLost,
 		OnSessionInvalid:        generation.SessionInvalid,
 	}

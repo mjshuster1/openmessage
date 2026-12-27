@@ -2,7 +2,6 @@ package client
 
 import (
 	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"strings"
 	"sync"
@@ -44,6 +43,13 @@ type EventHandler struct {
 	OnTypingChange           func(conversationID, senderName, senderNumber string, typing bool)
 	OnGoogleAvatarCandidates func([]db.ContactAvatarCandidate)
 	OnPhoneRespondingChange  func(bool)
+	// OnBrowserInactive: the phone made this session inactive, so live texts
+	// may stop. idle is true when it timed out, false when another browser
+	// took over.
+	OnBrowserInactive func(idle bool)
+	// OnBrowserActive: the phone sends this session live texts. Called for
+	// every sign of it, so it must be cheap when nothing changed.
+	OnBrowserActive func()
 
 	cookieSaveMu     sync.Mutex
 	nextCookieSaveAt time.Time
@@ -119,6 +125,8 @@ func (h *EventHandler) Handle(rawEvt any) {
 		}
 	case *gmproto.TypingData:
 		h.handleTyping(evt)
+	case *gmproto.UserAlertEvent:
+		h.handleUserAlert(evt)
 	default:
 		h.Logger.Debug().Type("type", evt).Msg("Unhandled event")
 	}
@@ -126,6 +134,29 @@ func (h *EventHandler) Handle(rawEvt any) {
 	switch rawEvt.(type) {
 	case *libgm.WrappedMessage, *gmproto.Conversation, *events.ListenRecovered, *events.ClientReady:
 		h.maybePersistRotatedCookies()
+	}
+}
+
+func (h *EventHandler) handleUserAlert(evt *gmproto.UserAlertEvent) {
+	alert := evt.GetAlertType()
+	h.Logger.Debug().Str("alert", alert.String()).Msg("Google Messages alert")
+	switch alert {
+	case gmproto.AlertType_BROWSER_ACTIVE:
+		h.browserActive()
+	case gmproto.AlertType_BROWSER_INACTIVE:
+		if h.OnBrowserInactive != nil {
+			h.OnBrowserInactive(false)
+		}
+	case gmproto.AlertType_BROWSER_INACTIVE_FROM_TIMEOUT, gmproto.AlertType_BROWSER_INACTIVE_FROM_INACTIVITY:
+		if h.OnBrowserInactive != nil {
+			h.OnBrowserInactive(true)
+		}
+	}
+}
+
+func (h *EventHandler) browserActive() {
+	if h.OnBrowserActive != nil {
+		h.OnBrowserActive()
 	}
 }
 
@@ -152,6 +183,9 @@ func (h *EventHandler) handleMessage(evt *libgm.WrappedMessage) {
 		h.Logger.Warn().Msg("Skipped a message with no message or conversation ID")
 		return
 	}
+	if !evt.IsOld {
+		h.browserActive() // a live text proves they still arrive here
+	}
 	body := ExtractMessageBody(msg)
 	senderName, senderNumber := ExtractSenderInfo(msg)
 
@@ -171,11 +205,7 @@ func (h *EventHandler) handleMessage(evt *libgm.WrappedMessage) {
 		IsFromMe:       MessageIsFromMe(msg),
 	}
 
-	if media := ExtractMediaInfo(msg); media != nil {
-		dbMsg.MediaID = media.MediaID
-		dbMsg.MimeType = media.MimeType
-		dbMsg.DecryptionKey = hex.EncodeToString(media.DecryptionKey)
-	}
+	SetMessageMedia(dbMsg, msg)
 
 	if reactions := ExtractReactions(msg); reactions != nil {
 		if b, err := json.Marshal(reactions); err == nil {

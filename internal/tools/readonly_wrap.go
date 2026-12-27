@@ -331,7 +331,9 @@ func (r *freshnessReporter) safeLine(ctx context.Context) (line string) {
 //
 // The warning says "is connected but the phone is not responding" instead of
 // "has been disconnected" when only the phone is unreachable, and drops the
-// "since" or "after" clause when that time is unknown.
+// "since" or "after" clause when that time is unknown. When Google Messages is
+// active in another browser it says "is open on another computer" and that new
+// messages may be missing.
 func (r *freshnessReporter) line(ctx context.Context) string {
 	newestMS, newestOK := r.newestText()
 	snap, googleOK := r.google(ctx)
@@ -346,7 +348,10 @@ func (r *freshnessReporter) line(ctx context.Context) string {
 		var b strings.Builder
 		b.WriteString("WARNING: Google Messages ")
 		phoneOnly := snap.Connected && !snap.NeedsRepair && !snap.NeedsPairing && !googleSupervisorBlocked(snap) && !snap.PhoneResponding
-		if phoneOnly {
+		elsewhere := snap.OpenElsewhere && !phoneOnly && googleHealthy(withoutElsewhere(snap))
+		if elsewhere {
+			b.WriteString("is open on another computer")
+		} else if phoneOnly {
 			b.WriteString("is connected but the phone is not responding")
 		} else {
 			b.WriteString("has been disconnected")
@@ -358,10 +363,12 @@ func (r *freshnessReporter) line(ctx context.Context) string {
 			}
 			b.WriteString(since.In(time.Local).Format(freshnessTimeLayout))
 		}
-		if detail := googleUnhealthyDetail(snap); detail != "" && !phoneOnly {
+		if detail := googleUnhealthyDetail(snap); detail != "" && !phoneOnly && !elsewhere {
 			fmt.Fprintf(&b, " (%s)", detail)
 		}
-		if newest != "" {
+		if elsewhere {
+			b.WriteString(". This server takes over again within the hour and then catches up. Until then, new messages may be missing")
+		} else if newest != "" {
 			fmt.Fprintf(&b, ". Messages after %s are missing", newest)
 		} else {
 			b.WriteString(". New messages are missing")
@@ -388,7 +395,12 @@ func googleSupervisorBlocked(s app.GoogleStatusSnapshot) bool {
 // googleHealthy reports whether texts are arriving: connected, the phone
 // answering, and nothing parked or waiting on a person.
 func googleHealthy(s app.GoogleStatusSnapshot) bool {
-	return s.Connected && s.PhoneResponding && !s.NeedsPairing && !s.NeedsRepair && !googleSupervisorBlocked(s)
+	return s.Connected && s.PhoneResponding && !s.OpenElsewhere && !s.NeedsPairing && !s.NeedsRepair && !googleSupervisorBlocked(s)
+}
+
+func withoutElsewhere(s app.GoogleStatusSnapshot) app.GoogleStatusSnapshot {
+	s.OpenElsewhere = false
+	return s
 }
 
 func googleUnhealthyDetail(s app.GoogleStatusSnapshot) string {

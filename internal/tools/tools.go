@@ -368,10 +368,10 @@ func formatMessageDisplay(m *db.Message) string {
 			}
 		}
 	}
-	return formatMessageBodyWithMedia(m.Body, m.MediaID, m.MimeType, m.MessageID, m.Transcript, m.MediaUnavailable)
+	return formatMessageBodyWithMedia(m.Body, m.MediaID, m.MimeType, m.MessageID, m.Transcript, m.MediaUnavailable, m.ExtraMediaTypes...)
 }
 
-func formatMessageBodyWithMedia(body, mediaID, mimeType, messageID, transcript, mediaUnavailable string) string {
+func formatMessageBodyWithMedia(body, mediaID, mimeType, messageID, transcript, mediaUnavailable string, extraTypes ...string) string {
 	appendTranscript := func(base string) string {
 		if transcript == "" {
 			return base
@@ -384,16 +384,20 @@ func formatMessageBodyWithMedia(body, mediaID, mimeType, messageID, transcript, 
 	if mediaID == "" {
 		return appendTranscript(body)
 	}
-	var tag string
-	switch {
-	case strings.HasPrefix(mimeType, "audio/"):
-		tag = "voice message"
-	case strings.HasPrefix(mimeType, "image/"):
-		tag = "image"
-	case strings.HasPrefix(mimeType, "video/"):
-		tag = "video"
-	default:
-		tag = "attachment"
+	tag := mediaTag(mimeType)
+	if n := len(extraTypes); n > 0 {
+		same := true
+		for _, extra := range extraTypes {
+			same = same && mediaTag(extra) == tag
+		}
+		switch {
+		case same:
+			tag = fmt.Sprintf("%d %ss", n+1, tag)
+		case n == 1:
+			tag += " and 1 more attachment"
+		default:
+			tag += fmt.Sprintf(" and %d more attachments", n)
+		}
 	}
 	label := fmt.Sprintf("[%s, message_id: %s]", tag, messageID)
 	if strings.TrimSpace(mediaUnavailable) != "" {
@@ -403,6 +407,19 @@ func formatMessageBodyWithMedia(body, mediaID, mimeType, messageID, transcript, 
 		return appendTranscript(body + " " + label)
 	}
 	return appendTranscript(label)
+}
+
+func mediaTag(mimeType string) string {
+	switch {
+	case strings.HasPrefix(mimeType, "audio/"):
+		return "voice message"
+	case strings.HasPrefix(mimeType, "image/"):
+		return "image"
+	case strings.HasPrefix(mimeType, "video/"):
+		return "video"
+	default:
+		return "attachment"
+	}
 }
 
 // resolveSender returns a display name for the message sender,

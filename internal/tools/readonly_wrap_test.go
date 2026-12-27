@@ -280,3 +280,17 @@ func TestUndeliveredMessageSaysSo(t *testing.T) {
 		t.Fatalf("display = %q", got)
 	}
 }
+
+func TestFreshnessLineOpenElsewhere(t *testing.T) {
+	now := time.Date(2026, 11, 3, 15, 0, 0, 0, time.Local)
+	snap := app.GoogleStatusSnapshot{Connected: true, Paired: true, PhoneResponding: true}
+	ok := true
+	r := fixedReporter(&now, &snap, &ok, now.UnixMilli(), true)
+	r.sampleGoogle(context.Background()) // healthy
+	snap.OpenElsewhere = true
+	want := "WARNING: Google Messages is open on another computer since " + localFmt(now) +
+		". This server takes over again within the hour and then catches up. Until then, new messages may be missing; tell the user before relying on this."
+	if got := r.line(context.Background()); got != want {
+		t.Fatalf("got  %q\nwant %q", got, want)
+	}
+}

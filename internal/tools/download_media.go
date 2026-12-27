@@ -280,16 +280,25 @@ func downloadLegacyMedia(
 		)
 	}
 
+	text := fmt.Sprintf("Media is available at %s (%s, %s; size unknown)", mediaURL, filename, mimeType)
+	var more []map[string]any
+	for i, extra := range msg.ExtraMedia {
+		extraURL := fmt.Sprintf("%s?n=%d", mediaURL, i+2)
+		more = append(more, map[string]any{"url": extraURL, "mime_type": extra.MimeType})
+		text += fmt.Sprintf("\nAttachment %d: %s (%s)", i+2, extraURL, extra.MimeType)
+	}
+
 	return structuredResult(map[string]any{
-		"message_id": msgID,
-		"url":        mediaURL,
-		"filename":   filename,
-		"mime_type":  mimeType,
+		"message_id":       msgID,
+		"url":              mediaURL,
+		"more_attachments": more,
+		"filename":         filename,
+		"mime_type":        mimeType,
 		// Legacy message rows do not retain attachment size. The serving
 		// endpoint resolves it lazily (including projected v2blob: refs), so
 		// report the value as unknown instead of fetching or inventing bytes.
 		"size_bytes": nil,
-	}, fmt.Sprintf("Media is available at %s (%s, %s; size unknown)", mediaURL, filename, mimeType))
+	}, text)
 }
 
 // describeFetchedMedia reports fetched bytes and, when asked, writes them to

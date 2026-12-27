@@ -10991,6 +10991,7 @@ body::after {
       msg.MediaID || '',
       msg.MimeType || '',
       msg.media_version || '',
+      (msg.extra_media_types || []).join(','),
       msg.Body || '',
       sourcePlatformOf(msg),
       state.v2Primary === true && String(msg.Status || '').toUpperCase() === 'SENT' ? 'v2-sent' : '',
@@ -11243,6 +11244,18 @@ body::after {
       } else {
         html += renderAttachmentCardHTML(message, '');
       }
+      // Second and later attachments of one message (Google, legacy store).
+      (message._pendingSend ? [] : (message.extra_media_types || [])).forEach((type, index) => {
+        const extraSrc = `/api/media/${encodeURIComponent(message.MessageID)}?n=${index + 2}`;
+        if (String(type).toLowerCase().startsWith('image/')) {
+          html += `<div class="msg-media">`;
+          html += `<div class="msg-media-loading" data-msg-id="${escapeHtml(message.MessageID)}" data-kind="image"><div class="spinner"></div><span class="msg-media-loading-text">Fetching image...</span></div>`;
+          html += `<img src="${escapeHtml(extraSrc)}" data-media-src="${escapeHtml(extraSrc)}" alt="Image ${index + 2}" loading="lazy" decoding="async">`;
+          html += `</div>`;
+        } else {
+          html += renderAttachmentCardHTML({ ...message, MimeType: type }, extraSrc);
+        }
+      });
     }
     const previewURL = message.Body ? extractMessageURLs(message.Body)[0] : '';
     const shouldHideGenericMediaBody = !!message.MediaID && isGenericMediaBody(message.Body);
@@ -13185,6 +13198,7 @@ body::after {
       reconnecting: !!raw.reconnecting,
       repair_failing: !!raw.repair_failing,
       phone_responding: raw.phone_responding === undefined ? true : !!raw.phone_responding,
+      open_elsewhere: !!raw.open_elsewhere,
       last_error: raw.last_error || '',
       supervisor: {
         state: supervisor.state || '',
@@ -13308,6 +13322,13 @@ body::after {
       $connectionBanner.className = 'connection-banner disconnected';
       $connectionBanner.style.display = 'flex';
       $connectionBannerCopy.textContent = 'Your phone isn’t responding to OpenMessage right now. Make sure it’s on and online, then try again.';
+      $connectionBannerAction.style.display = 'none';
+      return;
+    }
+    if (googleStatus.connected && googleStatus.open_elsewhere) {
+      $connectionBanner.className = 'connection-banner disconnected';
+      $connectionBanner.style.display = 'flex';
+      $connectionBannerCopy.textContent = googleStatus.last_error;
       $connectionBannerAction.style.display = 'none';
       return;
     }

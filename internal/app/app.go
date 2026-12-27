@@ -163,6 +163,8 @@ type App struct {
 	backfillRunning           atomic.Bool
 	reconcileRunning          atomic.Bool
 	reconcileGap              reconcileGap
+	googleElsewhere           googleElsewhere
+	googleSetActive           func(*client.Client) error // tests only; nil uses libgm
 	avatarSyncMu              sync.Mutex
 	avatarSyncOnce            sync.Once
 	avatarSyncWG              sync.WaitGroup
@@ -222,6 +224,9 @@ type GoogleStatusSnapshot struct {
 	// PhoneResponding is false after libgm reports PhoneNotResponding. Before
 	// such an event is observed, unknown is treated as healthy.
 	PhoneResponding bool `json:"phone_responding"`
+	// OpenElsewhere is set while Google Messages is active in another browser,
+	// so live texts may not arrive here (google_elsewhere.go).
+	OpenElsewhere bool `json:"open_elsewhere,omitempty"`
 	// RepairsPaced counts automatic credential repairs the supervisor delayed
 	// to honour the minimum repair interval. 0 through the healthy ~15-minute
 	// heal cycle; a climbing count means cookies are being revoked within
@@ -656,6 +661,8 @@ func (a *App) LoadAndConnect() error {
 			}
 			a.emitStatusChange(a.Connected.Load())
 		},
+		OnBrowserInactive: func(idle bool) { a.googleBrowserInactive(cli, idle) },
+		OnBrowserActive:   func() { a.googleBrowserActive(cli) },
 		OnConnectionLost: func() {
 			// Transient: keep the session so the reconnect watchdog can
 			// recover without a manual re-pair.
@@ -842,6 +849,10 @@ func (a *App) GoogleStatus() GoogleStatusSnapshot {
 	repairFailing := paired && supervisor != nil && supervisor.State == "repairing_credentials" &&
 		supervisor.Repair.ConsecutiveFailures >= GoogleRepairAttentionAfter
 	needsRepair := paired && (a.googleNeedsRepair.Load() || blocked || repairFailing)
+	openElsewhere := connected && a.GoogleOpenElsewhere()
+	if openElsewhere && lastError == "" {
+		lastError = googleElsewhereMessage
+	}
 	return GoogleStatusSnapshot{
 		Connected:    connected,
 		Paired:       paired,
@@ -858,6 +869,7 @@ func (a *App) GoogleStatus() GoogleStatusSnapshot {
 		LastError:       lastError,
 		AuthExpired:     a.googleAuthExpired.Load(),
 		PhoneResponding: a.GooglePhoneResponding(),
+		OpenElsewhere:   openElsewhere,
 		RepairsPaced:    a.GoogleRepairsPaced(),
 		Reconnecting: paired && !connected && !needsRepair &&
 			supervisor != nil && googleSupervisorWorking[supervisor.State],

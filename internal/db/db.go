@@ -52,6 +52,12 @@ type Message struct {
 	TranscribedAtMS int64  `json:"transcribed_at_ms,omitempty"`
 	TranscriptModel string `json:"transcript_model,omitempty"`
 
+	// ExtraMedia holds the second and later attachments of a Google message;
+	// the first is MediaID. Legacy store only. ExtraMediaTypes is their MIME
+	// types, for clients; /api/media/<id>?n=2 serves the second attachment.
+	ExtraMedia      []ExtraMedia `json:"-"`
+	ExtraMediaTypes []string     `json:"extra_media_types,omitempty"`
+
 	// MediaUnavailable is why the attachment cannot be downloaded: a
 	// download attempt found its platform client has no copy. Empty when it
 	// can be. Set by v2 reads only; not a legacy-store column.
@@ -62,6 +68,14 @@ type Message struct {
 	// that showed a failed load can fetch again when it changes. Set by v2
 	// reads only; not a legacy-store column.
 	MediaVersion string `json:"media_version,omitempty"`
+}
+
+// ExtraMedia is one attachment after a message's first. The JSON form is what
+// the extra_media column stores.
+type ExtraMedia struct {
+	MediaID       string `json:"id"`
+	MimeType      string `json:"mime"`
+	DecryptionKey string `json:"key,omitempty"` // hex-encoded, never exposed in API
 }
 
 type Contact struct {
@@ -387,6 +401,7 @@ func (s *Store) migrate() error {
 		"ALTER TABLE messages ADD COLUMN transcript TEXT NOT NULL DEFAULT ''",
 		"ALTER TABLE messages ADD COLUMN transcribed_at INTEGER NOT NULL DEFAULT 0",
 		"ALTER TABLE messages ADD COLUMN transcript_model TEXT NOT NULL DEFAULT ''",
+		"ALTER TABLE messages ADD COLUMN extra_media TEXT NOT NULL DEFAULT ''",
 		"ALTER TABLE conversations ADD COLUMN source_platform TEXT NOT NULL DEFAULT 'sms'",
 		"ALTER TABLE conversations ADD COLUMN display_protocol TEXT NOT NULL DEFAULT ''",
 		"ALTER TABLE conversations ADD COLUMN notification_mode TEXT NOT NULL DEFAULT 'all'",

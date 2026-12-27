@@ -1,7 +1,6 @@
 package app
 
 import (
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -1116,11 +1115,7 @@ func (a *App) storeMessage(msg *gmproto.Message) {
 		SourcePlatform: "sms",
 	}
 
-	if media := client.ExtractMediaInfo(msg); media != nil {
-		dbMsg.MediaID = media.MediaID
-		dbMsg.MimeType = media.MimeType
-		dbMsg.DecryptionKey = hex.EncodeToString(media.DecryptionKey)
-	}
+	client.SetMessageMedia(dbMsg, msg)
 
 	if reactions := client.ExtractReactions(msg); reactions != nil {
 		if b, err := json.Marshal(reactions); err == nil {

@@ -244,6 +244,10 @@ through the app's `POST /api/transcript`.
   v2 store the UI also retries a 503 on the server's Retry-After, about two
   minutes in all (a HEAD 200 after a failed load gets one more load); on the
   legacy store a failed load is final.
+  On the legacy store a Google message with several attachments keeps the
+  second and later ones in `extra_media`: reads list their types in
+  `extra_media_types`, and `/api/media/<message-id>?n=2` serves the second.
+  The v2 decoder still keeps only the first.
 - `PUT /api/v1/messages/<id>/attachments/<n>` — import a local copy (raw
   body, optional `X-Content-SHA256`) of a pending attachment the platform
   can't deliver, e.g. a Signal attachment signal-cli never stored; checked
