@@ -27,6 +27,8 @@ export interface Env {
   RECONNECT_DOWNLOAD_URL?: string;
   /** Optional: OpenMessage's control token, sent on every call to the VM (origin.ts). */
   CONTROL_TOKEN?: string;
+  /** Optional: "on" serves the owner's messaging page, which can send, at / (web.ts). Needs RECONNECT_SECRET. */
+  WEB_UI?: string;
   /** Optional Workers VPC Service: the VM's om-pair-helper (127.0.0.1:7011). */
   PAIR?: Fetcher;
 }

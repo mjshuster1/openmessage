@@ -3,6 +3,7 @@ import { isAllowedEmail, normalizeEmail } from "./auth";
 import type { Env } from "./env";
 import { originHeaders } from "./origin";
 import { handleSpam } from "./spam";
+import { WEB_COOKIE, WEB_SESSION_TTL_S } from "./web";
 
 /**
  * The Reconnect page: lets the client re-pair Google Messages themselves,
@@ -44,7 +45,7 @@ const MIN_SECRET = 32;
 export const CODE_PREFIX = "omrc1.";
 const DEFAULT_DOWNLOAD = "https://github.com/mjshuster1/openmessage/releases/latest/download";
 
-type Purpose = "session" | "upload" | "login";
+type Purpose = "session" | "upload" | "login" | "web";
 interface Claims {
   p: Purpose;
   e?: string; // email
@@ -52,7 +53,7 @@ interface Claims {
   n?: string; // nonce (login)
   v?: string; // PKCE verifier (login)
   f?: boolean; // force (upload)
-  r?: string; // where to return after sign-in (login): a path under /reconnect
+  r?: string; // where to return after sign-in (login): "/spam", or "web" for the messaging page (web.ts)
 }
 
 const enc = new TextEncoder();
@@ -115,7 +116,7 @@ export async function verify(
   return claims;
 }
 
-function cookie(request: Request, name: string): string | null {
+export function cookie(request: Request, name: string): string | null {
   for (const part of (request.headers.get("Cookie") ?? "").split(";")) {
     const [k, ...v] = part.trim().split("=");
     if (k === name) return v.join("=");
@@ -171,8 +172,9 @@ export async function startLogin(env: Env, returnTo?: string): Promise<Response>
     state: nonce,
     code_challenge: challenge,
     code_challenge_method: "S256",
-    login_hint: env.ALLOWED_EMAIL,
     prompt: "select_account",
+    // Not for the messaging page: anyone can open the bare address, and this names the owner.
+    ...(returnTo === "web" ? {} : { login_hint: env.ALLOWED_EMAIL }),
   }).toString();
   return new Response(null, {
     status: 302,
@@ -186,7 +188,7 @@ async function finishLogin(request: Request, env: Env): Promise<Response> {
   const state = url.searchParams.get("state");
   const code = url.searchParams.get("code");
   if (!login || !login.n || !login.v || !state || state !== login.n || !code) {
-    return plain("This sign-in expired or came from another browser. Open the Reconnect link again.", 403);
+    return plain("This sign-in expired or came from another browser. Open the link again.", 403);
   }
   let email: string | null = null;
   try {
@@ -213,6 +215,13 @@ async function finishLogin(request: Request, env: Env): Promise<Response> {
     return plain("Sign-in is unavailable right now. Try again in a few minutes.", 502);
   }
   if (!email) return plain("That Google account isn't the one this connection belongs to.", 403);
+  if (login.r === "web") {
+    const web = await sign(env, { p: "web", e: email, x: Math.floor(Date.now() / 1000) + WEB_SESSION_TTL_S });
+    const h = new Headers({ ...baseHeaders("text/plain"), Location: `${env.PUBLIC_URL}/` });
+    h.append("Set-Cookie", setCookie(WEB_COOKIE, web, WEB_SESSION_TTL_S, "/"));
+    h.append("Set-Cookie", setCookie(LOGIN_COOKIE, "", 0));
+    return new Response(null, { status: 302, headers: h });
+  }
   const session = await sign(env, { p: "session", e: email, x: Math.floor(Date.now() / 1000) + SESSION_TTL_S });
   const h = new Headers(baseHeaders("text/plain"));
   h.set("Location", `${env.PUBLIC_URL}${RECONNECT_PREFIX}${login.r === "/spam" ? "/spam" : ""}`);

@@ -5,6 +5,7 @@ import type { Env, Props } from "./env";
 import { handleMcp } from "./proxy";
 import { RECONNECT_PREFIX, handleReconnect } from "./reconnect";
 import { STATUS_PATH, handleStatus } from "./status";
+import { handleWeb, isWebPath, webEnabled } from "./web";
 
 /** apiHandler: only reached with a valid access token, props decrypted by the provider. */
 const apiHandler = {
@@ -74,6 +75,8 @@ export default {
     if (path === STATUS_PATH) return handleStatus(request, env);
     // The client re-pairs Google Messages themselves (owner sign-in; see reconnect.ts).
     if (path === RECONNECT_PREFIX || path.startsWith(`${RECONNECT_PREFIX}/`)) return handleReconnect(request, env);
+    // The owner's own messaging page, which can send (owner sign-in; see web.ts). Never reached by MCP clients.
+    if (webEnabled(env) && isWebPath(path)) return handleWeb(request, env);
     const mode = (env.AUTH_MODE ?? "google").trim().toLowerCase();
     if (mode === "access") return accessFetch(request, env);
     if (mode !== "google") return plain(`Unknown AUTH_MODE "${mode}".`, 500);
