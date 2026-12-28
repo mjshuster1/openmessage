@@ -22,11 +22,10 @@ to be shown them before a release.
 
 ## Left
 
-1. **Other-computer test on `v0.3.0-vm17`: not done.** Matt's server took vm17
-   and reconnected on 12/28; client servers take it from about 12/30. Have Matt
-   open Messages for web on another computer: the warning should show, then the
-   take-back after about 5 minutes, then the catch-up. Do this before clients
-   update.
+1. **Other-computer test: done 12/28, no takeover happened.** With Messages
+   for web open on Matt's computer, vm17 stayed active and got a new text live
+   at 12:40 PM ET, as did the browser. So the warning and take-back have still
+   only run in tests. No reason found to hold vm17 back from clients.
    GitHub publishing: the Linux drill passed 12/28 (run 52299278417). The
    publish step itself first runs with vm18. Bump `actions/checkout` when
    convenient: v4.2.2 warns about Node 20.
@@ -85,5 +84,5 @@ the Reconnect page.
 ```text
 First, check that ~/.claude/CLAUDE.md contains 'Session names'. If it doesn't, Matt's rules aren't installed in this environment: tell Matt in one line before any other work.
 
-Continue the OpenMessage work in mjshuster1/openmessage from handoffs/2026-12-27-other-computer.md. First, check that texts are syncing. Then walk me through the other-computer test under "Left", item 1.
+Continue the OpenMessage work in mjshuster1/openmessage from handoffs/2026-12-27-other-computer.md. First, check that texts are syncing. Then tell me what's worth doing from "Left".
 ```

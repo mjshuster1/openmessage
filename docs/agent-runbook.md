@@ -440,8 +440,9 @@ the connection stays up. `internal/app/google_elsewhere.go` handles it:
 Taking it back should make the other browser inactive, so the person there has
 to click to use it again. Log lines: `made this session inactive`, `Taking the
 Google Messages session back`, `session is active again`. The alert handling
-follows the gmessages connector; it was tested with scripted events, not yet
-against a real second browser (2026-12-27).
+follows the gmessages connector; it was tested with scripted events only.
+On 2026-12-28 a real second browser did not trigger it: with Google Account
+pairing, the server and Messages for web both got a new text live.
 
 ## Google Messages silent while "connected": the phone stopped relaying
 
