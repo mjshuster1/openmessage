@@ -22,12 +22,14 @@ to be shown them before a release.
 
 ## Left
 
-1. **Check `v0.3.0-vm17` live** (released 2026-12-27 from `9220749`, normal,
-   not urgent). Matt's server takes it at its next daily run (4 to 5 AM VM
-   time, 12/28); client servers wait 3 days. Confirm the version and that it
-   connected, then have Matt open Messages for web on another computer: the
-   warning should show, then the take-back after about 5 minutes, then the
-   catch-up. Do this before client servers update.
+1. **Other-computer test on `v0.3.0-vm17`: not done.** Matt's server took vm17
+   and reconnected on 12/28; client servers take it from about 12/30. Have Matt
+   open Messages for web on another computer: the warning should show, then the
+   take-back after about 5 minutes, then the catch-up. Do this before clients
+   update.
+   GitHub publishing: the Linux drill passed 12/28 (run 52299278417). The
+   publish step itself first runs with vm18. Bump `actions/checkout` when
+   convenient: v4.2.2 warns about Node 20.
 2. **Client setups: fixed, simulated only** (`cloud/tests/setup_test.sh`, 151).
    Watch the next real `deploy.sh` and `teardown.sh`. The email wording
    (`om-alert.sh`, `om-update.sh`, `om-pair-helper.py`) reaches existing
@@ -83,5 +85,5 @@ the Reconnect page.
 ```text
 First, check that ~/.claude/CLAUDE.md contains 'Session names'. If it doesn't, Matt's rules aren't installed in this environment: tell Matt in one line before any other work.
 
-Continue the OpenMessage work in mjshuster1/openmessage from handoffs/2026-12-27-other-computer.md. First, check that my server took v0.3.0-vm17 and that texts are syncing. Then walk me through the other-computer test under "Left", item 1.
+Continue the OpenMessage work in mjshuster1/openmessage from handoffs/2026-12-27-other-computer.md. First, check that texts are syncing. Then walk me through the other-computer test under "Left", item 1.
 ```
