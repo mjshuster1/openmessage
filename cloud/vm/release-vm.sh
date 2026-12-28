@@ -13,9 +13,11 @@
 # client Reconnect app (om-reconnect-mac.zip, om-reconnect-windows.exe) and
 # SHA256SUMS. startup.sh downloads these and checks them against SHA256SUMS.
 #
-# Normally .github/workflows/release-vm.yml runs this on a GitHub Mac when
-# cloud/vm/RELEASE changes. It also runs on any Mac with go, gh (signed in) and
-# a clean tree.
+# Normally .github/workflows/release-vm.yml runs this when cloud/vm/RELEASE
+# changes. It also runs by hand, with go, gh (signed in) and a clean tree.
+# The Reconnect app is copied from the latest release while its source is
+# unchanged; only a changed app needs a Mac (lipo, codesign).
+# OM_BUILD_ONLY=1 builds and checks everything but publishes nothing.
 set -eu
 
 TAG=${1:?usage: release-vm.sh <tag> [owner/repo]}
@@ -44,10 +46,27 @@ done
 # Tracked files only, so a stray binary or cookie file in cloud/vm never ships.
 git archive --format=tar --prefix=vm/ HEAD:cloud/vm | gzip -n > "$OUT/openmessage-vm.tar.gz"
 # The client's Reconnect app (the Reconnect page links to these by name).
-"$ROOT/cloud/reconnect-app/build.sh" "$OUT" "$TAG"
+LAST=$(gh api "repos/$REPO/releases/latest" --jq .tag_name)
+LAST_COMMIT=$(gh api "repos/$REPO/commits/$LAST" --jq .sha)
+if git diff --quiet "$LAST_COMMIT" HEAD -- cloud/reconnect-app; then
+  for f in om-reconnect-mac.zip om-reconnect-windows.exe SHA256SUMS; do
+    curl -fsSL --retry 3 -o "$OUT/$f" "https://github.com/$REPO/releases/download/$LAST/$f"
+  done
+  for f in om-reconnect-mac.zip om-reconnect-windows.exe; do
+    grep -E "^[0-9a-f]{64}  $f\$" "$OUT/SHA256SUMS" > "$OUT/sums.check" || { echo "$f isn't in $LAST's SHA256SUMS" >&2; exit 1; }
+    (cd "$OUT" && shasum -a 256 -c sums.check)
+  done
+  echo "Reconnect app: unchanged, copied from $LAST"
+elif command -v lipo >/dev/null && command -v codesign >/dev/null; then
+  "$ROOT/cloud/reconnect-app/build.sh" "$OUT" "$TAG"
+else
+  echo "The Reconnect app changed since $LAST, so this release has to be built on a Mac." >&2
+  exit 1
+fi
 (cd "$OUT" && shasum -a 256 openmessage-linux-amd64.tar.gz openmessage-linux-arm64.tar.gz openmessage-vm.tar.gz \
   om-reconnect-mac.zip om-reconnect-windows.exe > SHA256SUMS)
 cat "$OUT/SHA256SUMS"
+if [ -n "${OM_BUILD_ONLY:-}" ]; then echo "Built and checked $TAG; published nothing."; exit 0; fi
 
 gh release create "$TAG" --repo "$REPO" --target "$COMMIT" \
   --title "OpenMessage $TAG (VM)${OM_URGENT:+ (urgent)}" \

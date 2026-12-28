@@ -22,7 +22,7 @@ concurrency: release-vm
 jobs:
   release:
     if: github.repository == 'mjshuster1/openmessage'
-    runs-on: macos-latest # lipo and codesign, for the clients' Reconnect app
+    runs-on: ubuntu-latest # a changed Reconnect app needs a Mac: release-vm.sh stops and says so
     environment: vm-release
     timeout-minutes: 30
     env:
@@ -51,7 +51,8 @@ jobs:
           case "$urgent" in ""|urgent) ;; *) echo "::error::cloud/vm/RELEASE: only 'urgent' may follow the tag"; exit 1 ;; esac
           # A draft left by an interrupted run doesn't count as published.
           if [ "$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null)" = false ]; then
-            echo "$tag is already published"; exit 0
+            echo "$tag is already published: building it as a drill, publishing nothing"
+            export OM_BUILD_ONLY=1
           fi
           if [ -n "$urgent" ]; then export OM_URGENT=1; fi
           cloud/vm/release-vm.sh "$tag" "$GITHUB_REPOSITORY"

@@ -59,7 +59,8 @@ to be shown them before a release.
   connect to its `openmessage` folder, show Matt the commit, fast-forward to it
   on his yes, then run the release script.
 - Building the Reconnect app off a Mac gives an unsigned, Apple-silicon-only
-  app. Build it on the Mac.
+  app, so `release-vm.sh` copies the last one until its source changes.
+- GitHub's Macs: two runs waited 15 minutes for one and gave up (12/27).
 - `TestRunSignalCLIHoldsAReceiveStoringAnAttachmentUntilTheStallWindow` fails in
   cloud containers with and without these changes. Signal isn't used.
 - `TestChromeDevToolsPath` failed once on temp-folder cleanup, then passed.

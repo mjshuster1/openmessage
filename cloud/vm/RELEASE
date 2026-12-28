@@ -1,1 +1,2 @@
 v0.3.0-vm17
+The first line is the release to publish: .github/workflows/release-vm.yml.
