@@ -27,14 +27,14 @@ to be shown them before a release.
    at 12:40 PM ET, as did the browser. So the warning and take-back have still
    only run in tests. No reason found to hold vm17 back from clients.
    GitHub publishing: the Linux drill passed 12/28 (run 52299278417). The
-   publish step itself first runs with vm18. Bump `actions/checkout` when
+   publish step worked with vm18 (12/29). Bump `actions/checkout` when
    convenient: v4.2.2 warns about Node 20.
 2. **Client setups: fixed, simulated only** (`cloud/tests/setup_test.sh`, 151).
    Watch the next real `deploy.sh` and `teardown.sh`. The email wording
    (`om-alert.sh`, `om-update.sh`, `om-pair-helper.py`) reaches existing
    servers with the next `-vmN` release.
-   **Sent texts showing twice: fixed on `main` 12/29, in v0.3.0-vm18** (requested 12/29,
-   waiting for Matt's approval). The phone reports a sent text with no tmp ID, so its placeholder
+   **Sent texts showing twice: fixed on `main` 12/29, in v0.3.0-vm18** (published
+   12/29 through GitHub; not yet seen running on Matt's server). The phone reports a sent text with no tmp ID, so its placeholder
    stayed. Now paired by text and time, and old doubles are removed at start
    (`internal/db/sent_placeholder.go`).
    **Web page called yesterday's texts "Today": fixed 12/29, in
