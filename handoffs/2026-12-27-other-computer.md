@@ -34,7 +34,8 @@ to be shown them before a release.
    (`om-alert.sh`, `om-update.sh`, `om-pair-helper.py`) reaches existing
    servers with the next `-vmN` release.
    **Sent texts showing twice: fixed on `main` 12/29, in v0.3.0-vm18** (published
-   12/29 through GitHub; not yet seen running on Matt's server). The phone reports a sent text with no tmp ID, so its placeholder
+   12/29 through GitHub; on Matt's server since 4:34 PM ET,
+   where it removed 9 old doubles; a new send is still to be seen). The phone reports a sent text with no tmp ID, so its placeholder
    stayed. Now paired by text and time, and old doubles are removed at start
    (`internal/db/sent_placeholder.go`).
    **Web page called yesterday's texts "Today": fixed 12/29, in
