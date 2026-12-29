@@ -18,6 +18,36 @@ import (
 	"github.com/maxghenis/openmessage/internal/db"
 )
 
+// Phones report a sent text without its tmp_ ID (seen live 2026-12-29).
+func TestHandleMessage_RemovesPlaceholderWhenPhoneNamesNoTmpID(t *testing.T) {
+	store, err := db.New(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	if err := store.RecordOutgoingMessage(&db.Message{
+		MessageID: "tmp_my9566z6_x7h9sxr3", ConversationID: "c1", Body: "test",
+		IsFromMe: true, TimestampMS: 1798575092786, Status: "OUTGOING_SENDING",
+	}, ""); err != nil {
+		t.Fatal(err)
+	}
+	handler := &EventHandler{Store: store, Logger: zerolog.Nop()}
+	handler.handleMessage(&libgm.WrappedMessage{Message: &gmproto.Message{
+		MessageID: "189144", ConversationID: "c1", Timestamp: 1798575092971 * 1000,
+		SenderParticipant: &gmproto.Participant{IsMe: true, ID: &gmproto.SmallInfo{Number: "+15551234567"}},
+		MessageInfo: []*gmproto.MessageInfo{{Data: &gmproto.MessageInfo_MessageContent{
+			MessageContent: &gmproto.MessageContent{Content: "test"},
+		}}},
+	}})
+	msgs, err := store.GetMessagesByConversation("c1", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(msgs) != 1 || msgs[0].MessageID != "189144" {
+		t.Fatalf("got %d messages, want only the real one: %+v", len(msgs), msgs)
+	}
+}
+
 func TestHandleMessage_RemovesOnlyMatchingTmpPlaceholder(t *testing.T) {
 	store, err := db.New(":memory:")
 	if err != nil {

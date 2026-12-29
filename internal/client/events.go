@@ -249,14 +249,12 @@ func (h *EventHandler) handleMessage(evt *libgm.WrappedMessage) {
 		h.Logger.Warn().Err(err).Str("conv_id", dbMsg.ConversationID).Msg("Failed to update conversation timestamp from message")
 	}
 
-	// When our sent message echoes back with a real server ID, clean up the
-	// exact tmp_ placeholder we stored at send time to avoid duplicates.
-	if dbMsg.IsFromMe {
-		if tmpID := msg.GetTmpID(); tmpID != "" && tmpID != dbMsg.MessageID {
-			if err := h.Store.DeleteMessageByID(tmpID); err == nil {
-				h.Logger.Debug().Str("tmp_id", tmpID).Str("conv_id", dbMsg.ConversationID).Msg("Cleaned up tmp message")
-			}
-		}
+	// When our sent message comes back with a real server ID, remove the tmp_
+	// placeholder stored at send time so it doesn't show twice.
+	if tmpID, err := h.Store.SettleSentPlaceholder(dbMsg, msg.GetTmpID()); err != nil {
+		h.Logger.Warn().Err(err).Str("msg_id", dbMsg.MessageID).Msg("Failed to remove the sent message's placeholder")
+	} else if tmpID != "" {
+		h.Logger.Debug().Str("tmp_id", tmpID).Str("conv_id", dbMsg.ConversationID).Msg("Cleaned up tmp message")
 	}
 
 	h.Logger.Debug().

@@ -1140,5 +1140,9 @@ func (a *App) storeMessage(msg *gmproto.Message) {
 
 	if err := a.Store.SaveMessage(dbMsg); err != nil {
 		a.Logger.Error().Err(err).Str("msg_id", dbMsg.MessageID).Msg("Failed to store backfill message; retrying in the background")
+		return
+	}
+	if _, err := a.Store.SettleSentPlaceholder(dbMsg, msg.GetTmpID()); err != nil {
+		a.Logger.Warn().Err(err).Str("msg_id", dbMsg.MessageID).Msg("Failed to remove the sent message's placeholder")
 	}
 }

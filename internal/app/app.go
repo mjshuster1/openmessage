@@ -562,6 +562,11 @@ func repairStartupArtifacts(logger zerolog.Logger, store *db.Store) {
 	} else if removed > 0 {
 		logger.Info().Int("removed", removed).Msg("Removed empty stub messages")
 	}
+	if removed, err := store.RepairSentPlaceholders(); err != nil {
+		logger.Warn().Err(err).Msg("Failed to remove placeholders of delivered texts")
+	} else if removed > 0 {
+		logger.Info().Int("removed", removed).Msg("Removed placeholders of delivered texts")
+	}
 	if removed, err := store.RepairBlankIDRows(); err != nil {
 		logger.Warn().Err(err).Msg("Failed to remove rows stored without an ID")
 	} else if removed > 0 {

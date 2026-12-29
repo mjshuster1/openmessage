@@ -12,6 +12,7 @@ type Store struct {
 	db         *sql.DB
 	ftsEnabled bool
 	retry      saveRetrier
+	settled    settledEchoes
 }
 
 type Conversation struct {
