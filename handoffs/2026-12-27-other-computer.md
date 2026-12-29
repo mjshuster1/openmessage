@@ -33,12 +33,12 @@ to be shown them before a release.
    Watch the next real `deploy.sh` and `teardown.sh`. The email wording
    (`om-alert.sh`, `om-update.sh`, `om-pair-helper.py`) reaches existing
    servers with the next `-vmN` release.
-   **Sent texts showing twice: fixed on `main` 12/29, not released** (needs
-   vm18). The phone reports a sent text with no tmp ID, so its placeholder
+   **Sent texts showing twice: fixed on `main` 12/29, in v0.3.0-vm18** (requested 12/29,
+   waiting for Matt's approval). The phone reports a sent text with no tmp ID, so its placeholder
    stayed. Now paired by text and time, and old doubles are removed at start
    (`internal/db/sent_placeholder.go`).
-   **Web page called yesterday's texts "Today": fixed on `main` 12/29, not
-   released** (same release).
+   **Web page called yesterday's texts "Today": fixed 12/29, in
+   v0.3.0-vm18**.
 3. **Smaller**: the viz monthly chart repeats the yearly total every month
    (`buildMonthlyChartData`) and can leave out photos (`distributePhotos`);
    WhatsApp text imports misread some dates; re-served history can appear twice
