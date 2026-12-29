@@ -8671,12 +8671,19 @@ body::after {
     return name.split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase();
   }
 
+  // Midnights crossed, not 24-hour spans: 4 PM yesterday is "Yesterday" at
+  // 3 PM today. Rounding absorbs the 23- and 25-hour days of clock changes.
+  function calendarDaysBetween(from, to) {
+    const midnight = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    return Math.round((midnight(to) - midnight(from)) / 86400000);
+  }
+
   function formatTime(ms) {
     if (!ms) return '';
     const d = new Date(ms);
     const now = new Date();
-    const diffDays = Math.floor((now - d) / 86400000);
-    if (diffDays === 0) {
+    const diffDays = calendarDaysBetween(d, now);
+    if (diffDays <= 0) {
       return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
     } else if (diffDays === 1) {
       return 'Yesterday';
@@ -9533,7 +9540,7 @@ body::after {
   function formatDateDivider(ms) {
     const d = new Date(ms);
     const now = new Date();
-    const diffDays = Math.floor((now - d) / 86400000);
+    const diffDays = calendarDaysBetween(d, now);
     if (diffDays === 0) return 'Today';
     if (diffDays === 1) return 'Yesterday';
     return d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
@@ -13874,7 +13881,7 @@ body::after {
 
   function formatLastContacted(ts) {
     if (!ts) return 'Never contacted';
-    const days = Math.floor((Date.now() - ts) / 86400000);
+    const days = calendarDaysBetween(new Date(ts), new Date());
     if (days <= 0) return 'Today';
     if (days === 1) return 'Yesterday';
     if (days < 30) return `${days} days ago`;

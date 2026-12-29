@@ -242,6 +242,34 @@ test('does not show stale messages when a selected thread fails to load', async 
   await expect(page.locator('#messages-area')).not.toContainText('Hey! Are you free for dinner tonight?');
 });
 
+test('labels days by the calendar, not by 24-hour spans', async ({ page }) => {
+  const now = new Date(2026, 11, 29, 15, 55);
+  const yesterday = new Date(2026, 11, 28, 16, 12).getTime(); // under 24 hours ago
+  const sunday = new Date(2026, 11, 27, 23, 0).getTime(); // under 48 hours ago
+  await page.clock.setFixedTime(now);
+  await page.route(/\/api\/conversations\?/, async route => {
+    const response = await route.fetch();
+    const conversations = await response.json();
+    for (const c of conversations) if (c.Name === 'Marcus Johnson') c.LastMessageTS = yesterday;
+    await route.fulfill({ response, json: conversations });
+  });
+  await page.route(/\/api\/conversations\/[^/]+\/messages\?/, async route => {
+    const message = (MessageID, TimestampMS) => ({
+      MessageID, TimestampMS, Body: MessageID, IsFromMe: true, Status: 'OUTGOING_DELIVERED',
+    });
+    await route.fulfill({
+      json: [message('c', now.getTime() - 60_000), message('b', yesterday), message('a', sunday)],
+    });
+  });
+  await page.goto('/');
+  const row = page.locator('#conversation-list .convo-item').filter({ hasText: 'Marcus Johnson' }).first();
+  await expect(row.locator('.convo-time')).toHaveText('Yesterday');
+  await openConversation(page, 'Marcus Johnson');
+  await expect(page.locator('#messages-area .date-divider')).toHaveText([
+    'Sunday, December 27', 'Yesterday', 'Today',
+  ]);
+});
+
 test('clears transient reply and attachment state when switching threads', async ({ page }) => {
   await openConversation(page, 'Sarah Chen');
 

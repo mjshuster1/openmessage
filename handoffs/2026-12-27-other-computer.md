@@ -37,6 +37,8 @@ to be shown them before a release.
    vm18). The phone reports a sent text with no tmp ID, so its placeholder
    stayed. Now paired by text and time, and old doubles are removed at start
    (`internal/db/sent_placeholder.go`).
+   **Web page called yesterday's texts "Today": fixed on `main` 12/29, not
+   released** (same release).
 3. **Smaller**: the viz monthly chart repeats the yearly total every month
    (`buildMonthlyChartData`) and can leave out photos (`distributePhotos`);
    WhatsApp text imports misread some dates; re-served history can appear twice
